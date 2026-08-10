@@ -1,0 +1,45 @@
+{
+  "//": "默认 batch 示例配置：generation.model_type 默认为 trellis2（TRELLIS.2-4B）。如需回退旧版 amodal3r/hi3dgen，可设置为 legacy。",
+  "input_root": "@OVOW_ROOT@/data_pose/scenes",
+  "scene_pattern": "scene_{:02d}",
+  "metadata_filename": "scene.json",
+  "keep_intermediate_video": false,
+
+  "image_to_video": {
+    "seconds": 7.0,
+    "fps": 1.0,
+    "min_side": 336,
+    "codec": "libx264"
+  },
+
+  "tracker": {
+    "sample_stride": 3,
+    "grid_size": 50,
+    "vo_points": 756,
+    "processing_mode": "offline"
+  },
+
+  "generation": {
+    "ss_guidance": 7.5,
+    "ss_steps": 12,
+    "slat_guidance": 3.0,
+    "slat_steps": 12,
+    "default_seed": 0,
+    "randomize_seed": true,
+    "depth_scene_step": 4,
+    "scene_frame": -1,
+    "export_scene_point_cloud": true,
+    "object_mesh_samples": 15000,
+
+    "model_type": "trellis2",
+    "trellis2_ckpt_path": "checkpoints/OnePoseViaGen/TRELLIS.2-4B",
+    "trellis2_pipeline_type": "512",
+    "trellis2_preview_resolution": 512,
+    "trellis2_preview_frames": 120,
+    "trellis2_preview_mode": "pbr_grid",
+    "trellis2_envmap_path": "",
+    "trellis2_simplify_target": 100000,
+    "trellis2_preprocess_image": true,
+    "trellis2_max_num_tokens": 49152
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "//": "回退旧版 3D 生成：generation.model_type=legacy -> generate_3d（occluded 用 amodal3r，非遮挡用 hi3dgen）",
+  "input_root": "@OVOW_ROOT@/data_pose/scenes",
+  "scene_pattern": "scene_{:02d}",
+  "metadata_filename": "scene.json",
+  "keep_intermediate_video": false,
+  "image_to_video": {
+    "seconds": 7.0,
+    "fps": 1.0,
+    "min_side": 518,
+    "codec": "libx264"
+  },
+  "tracker": {
+    "sample_stride": 3,
+    "grid_size": 50,
+    "vo_points": 756,
+    "processing_mode": "offline"
+  },
+  "generation": {
+    "ss_guidance": 7.5,
+    "ss_steps": 12,
+    "slat_guidance": 3.0,
+    "slat_steps": 12,
+    "default_seed": 0,
+    "randomize_seed": false,
+    "depth_scene_step": 4,
+    "scene_frame": -1,
+    "export_scene_point_cloud": true,
+    "object_mesh_samples": 15000,
+    "model_type": "legacy"
+  }
+}

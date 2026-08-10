@@ -1,0 +1,14 @@
+# OVOW — 引擎快照需剔除的子项目清单(repack_engine_snapshot.sh 据此处理)。
+#
+# 发布定位:【非商业研究用】(见 README / NOTICE 顶部声明)。
+# 凡是"允许非商业转发"的组件(NVIDIA FoundationPose、CC-BY-NC 的 SpaTrackerV2/Motion324/UniDepth、
+# Meta SAM License 的 sam3、以及 MIT/Apache/BSD/CC0)都可在履行各自许可条件后随包分发。
+# 本项目选择删除未使用的 GPL/AGPL 子项目以避免混合分发义务;这不代表 GPL/AGPL 本身禁止转发。
+# Magic Leap SuperGlue/SuperPoint 仅授权内部非商业研究,明确不允许向第三方分发,必须删除。
+#
+# 字段(TAB 分隔):engine_relpath <TAB> license <TAB> action <TAB> reason
+#   action: delete = 从发布快照删除
+#
+oneposeviagen/locate/models	Magic-Leap-Proprietary	delete	SuperGlue/SuperPoint 实现;许可仅允许内部非商业研究,禁止向第三方分发
+oneposeviagen/DynamicPose	GPL-3.0	delete	全引擎 0 引用(未用);为简化混合许可分发义务而排除。中山大学 Robotics-STAR-Lab/DynamicPose(IROS2025)
+oneposeviagen/Orientation/wonder3d_oa/multi_view_generation	AGPL-3.0	delete	仅 batch_scene_pipeline*(非活跃)引用;为简化混合许可分发义务而排除。Wonder3D

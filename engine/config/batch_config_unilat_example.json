@@ -1,0 +1,43 @@
+{
+  "//": "UniLat3D 批处理示例配置：可将 model_type 设置为 hi3dgen/unilat3d",
+  "input_root": "@OVOW_ROOT@/data_pose/scenes",
+  "scene_pattern": "scene_{:02d}",
+  "metadata_filename": "scene.json",
+  "keep_intermediate_video": false,
+
+  "image_to_video": {
+    "seconds": 7.0,
+    "fps": 1.0,
+    "min_side": 512,
+    "codec": "libx264"
+  },
+
+  "tracker": {
+    "sample_stride": 3,
+    "grid_size": 50,
+    "vo_points": 756,
+    "processing_mode": "offline"
+  },
+
+  "generation": {
+    "ss_guidance": 7.5,
+    "ss_steps": 12,
+    "slat_guidance": 3.0,
+    "slat_steps": 12,
+    "default_seed": 0,
+    "randomize_seed": true,
+    "depth_scene_step": 4,
+    "scene_frame": -1,
+    "export_scene_point_cloud": true,
+    "object_mesh_samples": 15000,
+
+    "model_type": "unilat3d",
+    "unilat_pipeline_path": "SmallGuanjun/UniLat3D",
+    "unilat_steps": 50,
+    "unilat_cfg": 5.0,
+    "unilat_preview_resolution": 1024,
+    "unilat_preview_frames": 150,
+    "unilat_texture_size": 1024,
+    "unilat_simplify": 0.95
+  }
+}

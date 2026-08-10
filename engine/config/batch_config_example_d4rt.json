@@ -1,0 +1,49 @@
+{
+  "input_root": "@OVOW_ROOT@/data_pose/scenes",
+  "scene_pattern": "scene_{:02d}",
+  "metadata_filename": "scene.json",
+  "keep_intermediate_video": false,
+
+  "image_to_video": {
+    "seconds": 7.0,
+    "fps": 1.0,
+    "min_side": 512,
+    "codec": "libx264"
+  },
+
+  "tracker": {
+    "sample_stride": 3,
+    "grid_size": 50,
+    "vo_points": 756,
+    "processing_mode": "d4rt",
+    "d4rt_root": "@OVOW_ROOT@/Open-d4rt-main",
+    "d4rt_variant": "OpenD4RT_32CLIP_9Dataset_NoAUG",
+    "d4rt_auto_download": true,
+    "d4rt_device": "auto",
+    "d4rt_query_chunk_size": 1024,
+    "d4rt_depth_grid_size": 64,
+    "d4rt_max_track_queries": 2048,
+    "d4rt_camera_grid_size": 32,
+    "d4rt_max_camera_queries": 1024,
+    "d4rt_min_confidence": -1.0,
+    "d4rt_debug": true
+  },
+
+  "generation": {
+    "ss_guidance": 7.5,
+    "ss_steps": 12,
+    "slat_guidance": 3.0,
+    "slat_steps": 12,
+    "default_seed": 0,
+    "randomize_seed": true,
+    "depth_scene_step": 4,
+    "scene_frame": -1,
+    "export_scene_point_cloud": true,
+    "object_mesh_samples": 15000,
+    "model_type": "trellis2"
+  },
+
+  "scale": {
+    "mode": "legacy"
+  }
+}

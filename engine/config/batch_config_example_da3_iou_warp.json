@@ -1,0 +1,51 @@
+{
+  "input_root": "@OVOW_ROOT@/data_pose/scenes",
+  "scene_pattern": "scene_{:02d}",
+  "metadata_filename": "scene.json",
+  "keep_intermediate_video": false,
+
+  "image_to_video": {
+    "seconds": 7.0,
+    "fps": 1.0,
+    "min_side": 512,
+    "codec": "libx264"
+  },
+
+  "tracker": {
+    "sample_stride": 3,
+    "grid_size": 50,
+    "vo_points": 756,
+    "processing_mode": "da3_direct",
+    "da3_model_path": "depth-anything/DA3-GIANT",
+    "da3_process_res": 518,
+    "da3_use_ray_pose": false,
+    "da3_debug_depth": false,
+    "single_frame_mode": true,
+    "export_raw_scene_cloud": true
+  },
+
+  "generation": {
+    "ss_guidance": 7.5,
+    "ss_steps": 12,
+    "slat_guidance": 3.0,
+    "slat_steps": 12,
+    "default_seed": 0,
+    "randomize_seed": true,
+    "depth_scene_step": 4,
+    "scene_frame": -1,
+    "export_scene_point_cloud": true,
+    "object_mesh_samples": 15000
+  },
+
+  "iou_loss": {
+    "use_iou_loss": true,
+    "iou_lambda": 1,
+    "note": "开启 2D Mask IoU 约束；可在此调整权重，代码会自动应用。"
+  },
+
+  "multi_cand": {
+    "use_multi_cand": true,
+    "topn": 10,
+    "note": "开启多候选姿态（取匹配数最高的前 N 做 PnP+scale，选最小损失）。"
+  }
+}

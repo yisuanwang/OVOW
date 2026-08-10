@@ -1,0 +1,53 @@
+# 数据 / 权重 / 输出 —— 不纳入版本控制
+out/
+outputs/
+*.glb
+*.mp4
+!examples/videos/*.mp4
+*.obj
+*.ply
+*.pt
+*.ckpt
+*.safetensors
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+
+# 备份 / 临时
+*.bak
+*.no_root_orig
+*.log
+*.pid
+.idea/
+.vscode/
+.DS_Store
+/tmp/
+/.gradio/
+/temp_local/
+/scripts/logs/
+
+# 维护者一次性发布工具:含开发机/同事的真实绝对路径,不公开
+/scripts/dev/genericize_engine.sh
+# 内部交接备忘(含多台开发机/同事的真实绝对路径,未做可移植化),不公开
+/docs/legacy/
+
+# 本机配置 / 权重 / 输出 / 打包产物(不入库)
+/.env
+/.env.*
+!/.env.example
+/*.pem
+/*.key
+/ckpts/
+# download_ckpts.sh 建的权重软链 / 官方 ckpt
+/engine/checkpoints/
+/third_party/Motion324/experiments/checkpoints/
+/third_party/sam3/checkpoints/
+/dist/
+/outputs/
+# engine/ 与 third_party/{Motion324,sam3,RoMaV2} 现已 vendor 进仓库(占位符形式),纳入版本控制。
+
+# RecGen(遮挡分支 backend,独立上游 repo,TRI-NC 非商用)
+recgen/

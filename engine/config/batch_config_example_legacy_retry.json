@@ -1,0 +1,50 @@
+{
+  "//": "Legacy 模式 + anchor 重试 + 预处理示例配置",
+  "input_root": "@OVOW_ROOT@/data_pose/scenes",
+  "scene_pattern": "scene_{:02d}",
+  "metadata_filename": "scene.json",
+  "keep_intermediate_video": false,
+
+  "image_to_video": {
+    "seconds": 7.0,
+    "fps": 1.0,
+    "min_side": 512,
+    "codec": "libx264"
+  },
+
+  "tracker": {
+    "sample_stride": 3,
+    "grid_size": 50,
+    "vo_points": 756,
+    "processing_mode": "offline"
+  },
+
+  "generation": {
+    "ss_guidance": 7.5,
+    "ss_steps": 12,
+    "slat_guidance": 3.0,
+    "slat_steps": 12,
+    "default_seed": 0,
+    "randomize_seed": true,
+    "depth_scene_step": 4,
+    "scene_frame": -1,
+    "export_scene_point_cloud": true,
+    "object_mesh_samples": 15000,
+    "model_type": "legacy"
+  },
+
+  "scale": {
+    "mode": "legacy",
+    "anchor_frame": 0,
+    "legacy_anchor_topk": 5,
+    "legacy_min_corners": 20,
+    "legacy_min_depth_ratio": 0.3,
+    "legacy_retry": true,
+    "legacy_preprocess_rgb": true,
+    "legacy_clahe_clip": 2.0,
+    "legacy_clahe_grid": 8,
+    "legacy_unsharp": 0.5,
+    "legacy_mask_dilate_px": 2,
+    "legacy_mask_erode_px": 0
+  }
+}

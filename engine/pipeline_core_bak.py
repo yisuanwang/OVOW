@@ -1,0 +1,1180 @@
+#!/usr/bin/env python3
+"""Headless pipeline utilities shared by batch scripts."""
+
+import base64
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+import cv2
+import imageio
+import numpy as np
+import torch
+import trimesh
+from PIL import Image
+
+# ---------------------------------------------------------------------------
+# 环境与依赖
+# ---------------------------------------------------------------------------
+
+current_dir = os.path.dirname(os.path.abspath(__file__))
+submodule_paths = [
+    os.path.join(current_dir, "oneposeviagen", "SpaTrackerV2"),
+    os.path.join(current_dir, "oneposeviagen", "SAM2-in-video"),
+    os.path.join(current_dir, "oneposeviagen", "fpose"),
+    os.path.join(current_dir, "oneposeviagen", "Amodal3R"),
+    os.path.join(current_dir, "oneposeviagen", "trellis"),
+    os.path.join(current_dir, "oneposeviagen", "UniLat3D"),
+]
+for lib_path in submodule_paths:
+    if os.path.exists(lib_path) and lib_path not in sys.path:
+        sys.path.insert(0, lib_path)
+
+UNILAT_ROOT = os.path.abspath(os.path.join(current_dir, "oneposeviagen", "UniLat3D"))
+if os.path.exists(UNILAT_ROOT) and UNILAT_ROOT not in sys.path:
+    sys.path.insert(0, UNILAT_ROOT)
+
+os.environ.setdefault(
+    "GRADIO_FRPC_BINARY",
+    "@HOME@/.cache/huggingface/gradio/frpc/frpc_linux_amd64_v0.3",
+)
+os.environ.setdefault("TORCH_HOME", "@HOME@/.cache/torch")
+if torch.cuda.is_available():
+    os.environ.setdefault(
+        "TORCH_CUDA_ARCH_LIST",
+        ".".join(map(str, torch.cuda.get_device_capability())),
+    )
+os.environ.setdefault("ATTN_BACKEND", "xformers")
+os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
+
+from models.SpaTrackV2.models.vggt4track.models.vggt_moe import VGGT4Track
+from models.SpaTrackV2.models.vggt4track.utils.load_fn import preprocess_image
+from models.SpaTrackV2.models.predictor import Predictor
+
+from app_3rd.spatrack_utils.infer_track import get_tracker_predictor, get_points_on_a_grid
+from fpose.recover_scale import recover_scale
+from amodal3r.pipelines import Amodal3RImageTo3DPipeline
+from amodal3r.utils import render_utils, postprocessing_utils
+from trellis.pipelines import TrellisImageTo3DPipeline
+from trellis.utils import render_utils as render_utils_hi3dgen
+from trellis.utils import postprocessing_utils as postprocessing_utils_hi3dgen
+from unilat3d.pipelines import UniLatImageTo3DPipeline
+from unilat3d.utils import render_utils as unilat_render_utils
+from unilat3d.utils import postprocessing_utils as unilat_post_utils
+
+# ---------------------------------------------------------------------------
+# 常量 & 全局模型
+# ---------------------------------------------------------------------------
+
+MAX_SEED = np.iinfo(np.int32).max
+VIDEO_FPS = 10
+MAX_FRAMES_OFFLINE = 50
+
+print("🚀 Initializing core models for batch pipeline...")
+vggt4track_model = VGGT4Track.from_pretrained(
+    "checkpoints/OnePoseViaGen/SpatialTrackerV2/vggt_front"
+)
+vggt4track_model.eval()
+vggt4track_model = vggt4track_model.to("cuda")
+
+tracker_model_offline = Predictor.from_pretrained(
+    "checkpoints/OnePoseViaGen/SpatialTrackerV2/tracker_offline"
+)
+tracker_model_offline.eval()
+tracker_model_online = Predictor.from_pretrained(
+    "checkpoints/OnePoseViaGen/SpatialTrackerV2/tracker_online"
+)
+tracker_model_online.eval()
+
+trellis_pipeline = Amodal3RImageTo3DPipeline.from_pretrained(
+    "checkpoints/OnePoseViaGen/Amodal3R"
+)
+trellis_pipeline.cuda()
+hi3dgen_pipeline = TrellisImageTo3DPipeline.from_pretrained(
+    "checkpoints/OnePoseViaGen/Hi3DGen_Color"
+)
+hi3dgen_pipeline.cuda()
+
+_unilat_pipelines: Dict[str, UniLatImageTo3DPipeline] = {}
+
+# ---------------------------------------------------------------------------
+# 数据结构
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class SessionState:
+    temp_dir: str
+    video_name: str
+    video_path: str
+    fps: int
+
+
+# ---------------------------------------------------------------------------
+# 基础工具
+# ---------------------------------------------------------------------------
+
+
+def create_user_temp_dir() -> str:
+    session_id = str(uuid.uuid4())[:8]
+    temp_dir = os.path.join("temp_local", f"session_{session_id}")
+    os.makedirs(temp_dir, exist_ok=True)
+    return temp_dir
+
+
+def get_video_name(video_path: str) -> str:
+    return os.path.splitext(os.path.basename(video_path))[0]
+
+
+def extract_first_frame(video_path: str) -> Optional[np.ndarray]:
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        return None
+    ret, frame = cap.read()
+    cap.release()
+    if not ret:
+        return None
+    return cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+
+def numpy_to_base64(arr: np.ndarray) -> str:
+    _, buffer = cv2.imencode(".png", cv2.cvtColor(arr, cv2.COLOR_RGB2BGR))
+    return base64.b64encode(buffer).decode("utf-8")
+
+
+def load_video_with_opencv(video_path: str) -> torch.Tensor:
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened():
+        raise ValueError(f"无法打开视频文件: {video_path}")
+    frames = []
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+        frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        frames.append(frame)
+    cap.release()
+    if not frames:
+        raise ValueError("视频中没有有效帧")
+    video_array = np.stack(frames)
+    video_tensor = torch.from_numpy(video_array).permute(0, 3, 1, 2).float()
+    return video_tensor
+
+
+def process_tensor(video_path: str, fps: int) -> torch.Tensor:
+    import torchvision.transforms as T
+
+    video_tensor = load_video_with_opencv(video_path)
+    h, w = video_tensor.shape[2:]
+    scale = 512 / min(h, w)
+    if scale < 1:
+        new_h, new_w = int(h * scale), int(w * scale)
+        video_tensor = T.Resize((new_h, new_w))(video_tensor)
+    video_tensor = video_tensor[::fps].float()[:MAX_FRAMES_OFFLINE]
+    video_tensor = video_tensor.cuda()
+    video_tensor = preprocess_image(video_tensor)[None]
+    return video_tensor
+
+
+def process_and_save_rgb(video_path: str, user_temp_dir: str, fps: int) -> None:
+    from torchvision.utils import save_image
+
+    video_tensor = process_tensor(video_path, fps)
+    result = video_tensor[0]
+    output_dir = os.path.join(user_temp_dir, "rgb")
+    os.makedirs(output_dir, exist_ok=True)
+    for i in range(result.shape[0]):
+        img_tensor = result[i]
+        if img_tensor.max() <= 1.0:
+            img_tensor = img_tensor.clamp(0, 1)
+        else:
+            img_tensor = (img_tensor - img_tensor.min()) / (
+                img_tensor.max() - img_tensor.min()
+            )
+        save_image(img_tensor, os.path.join(output_dir, f"{i:06d}.jpg"))
+
+
+# ---------------------------------------------------------------------------
+# Session 构建
+# ---------------------------------------------------------------------------
+
+
+def prepare_session_from_video(video_path: str, fps: int) -> SessionState:
+    temp_dir = create_user_temp_dir()
+    video_name = get_video_name(video_path)
+    dst_video = os.path.join(temp_dir, f"{video_name}.mp4")
+    shutil.copy(video_path, dst_video)
+
+    frame = extract_first_frame(dst_video)
+    if frame is None:
+        raise RuntimeError("无法从视频中提取首帧")
+    h, w = frame.shape[:2]
+    scale = 512 / min(h, w)
+    #336
+    new_h = int(h * scale) // 2 * 2
+    new_w = int(w * scale) // 2 * 2
+    frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+
+    frame_data = {
+        "data": numpy_to_base64(frame),
+        "shape": frame.shape,
+        "dtype": str(frame.dtype),
+        "temp_dir": temp_dir,
+        "video_name": video_name,
+        "video_path": dst_video,
+    }
+    with open(os.path.join(temp_dir, "frame_meta.json"), "w") as f:
+        json.dump(frame_data, f)
+
+    process_and_save_rgb(dst_video, temp_dir, fps)
+    return SessionState(temp_dir=temp_dir, video_name=video_name, video_path=dst_video, fps=fps)
+
+
+# ---------------------------------------------------------------------------
+# Tracking & Depth
+# ---------------------------------------------------------------------------
+
+
+def gpu_run_tracker(
+    temp_dir: str, video_name: str, grid_size: int, vo_points: int, fps: int, mode: str
+) -> List[str]:
+    import torchvision.transforms as T
+
+    out_dir = os.path.join(temp_dir, "results")
+    os.makedirs(out_dir, exist_ok=True)
+    if mode == "offline":
+        tracker_model_arg, tracker_viser_arg = get_tracker_predictor(
+            out_dir, vo_points=vo_points, tracker_model=tracker_model_offline.cuda()
+        )
+    else:
+        tracker_model_arg, tracker_viser_arg = get_tracker_predictor(
+            out_dir, vo_points=vo_points, tracker_model=tracker_model_online.cuda()
+        )
+
+    video_path = os.path.join(temp_dir, f"{video_name}.mp4")
+    mask_path = os.path.join(temp_dir, f"{video_name}.png")
+    video_tensor = process_tensor(video_path, fps)
+
+    with torch.no_grad():
+        with torch.cuda.amp.autocast(dtype=torch.bfloat16):
+            predictions = vggt4track_model(video_tensor.cuda() / 255)
+            extrinsic, intrinsic = predictions["poses_pred"], predictions["intrs"]
+            depth_map, depth_conf = predictions["points_map"][..., 2], predictions["unc_metric"]
+
+    depth_tensor = depth_map.squeeze().cpu().numpy()
+    extrs = extrinsic.squeeze().cpu().numpy()
+    intrs = intrinsic.squeeze().cpu().numpy()
+    video_tensor = video_tensor.squeeze()
+    unc_metric = depth_conf.squeeze().cpu().numpy() > 0.5
+
+    if os.path.exists(mask_path):
+        mask = cv2.imread(mask_path)
+        mask = cv2.resize(mask, (video_tensor.shape[3], video_tensor.shape[2]))
+        mask = mask.sum(axis=-1) > 0
+    else:
+        mask = np.ones_like(video_tensor[0, 0].cpu().numpy()) > 0
+        grid_size = 10
+
+    frame_H, frame_W = video_tensor.shape[2:]
+    grid_pts = get_points_on_a_grid(grid_size, (frame_H, frame_W), device="cuda")
+    if os.path.exists(mask_path):
+        grid_pts_int = grid_pts[0].long()
+        mask_values = mask[
+            grid_pts_int.cpu()[..., 1], grid_pts_int.cpu()[..., 0]
+        ]
+        grid_pts = grid_pts[:, mask_values]
+
+    query_xyt = torch.cat(
+        [torch.zeros_like(grid_pts[:, :, :1]), grid_pts], dim=2
+    )[0].cpu().numpy()
+
+    with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
+        (
+            c2w_traj,
+            intrs,
+            point_map,
+            conf_depth,
+            track3d_pred,
+            track2d_pred,
+            vis_pred,
+            conf_pred,
+            video,
+        ) = tracker_model_arg.forward(
+            video_tensor,
+            depth=depth_tensor,
+            intrs=intrs,
+            extrs=extrs,
+            queries=query_xyt,
+            fps=1,
+            full_point=False,
+            iters_track=4,
+            query_no_BA=True,
+            fixed_cam=False,
+            stage=1,
+            unc_metric=unc_metric,
+            support_frame=len(video_tensor) - 1,
+            replace_ratio=0.2,
+        )
+
+        max_size = 518
+        h, w = video.shape[2:]
+        scale = min(max_size / h, max_size / w)
+        if scale < 1:
+            new_h, new_w = int(h * scale), int(w * scale)
+            video = T.Resize((new_h, new_w))(video)
+
+    data_npz = {
+        "coords": (
+            torch.einsum("tij,tnj->tni", c2w_traj[:, :3, :3].cpu(), track3d_pred[:, :, :3].cpu())
+            + c2w_traj[:, :3, 3][:, None, :].cpu()
+        ).numpy(),
+        "extrinsics": torch.inverse(c2w_traj).cpu().numpy(),
+        "intrinsics": intrs.cpu().numpy(),
+        "depths": point_map[:, 2, ...].cpu().numpy(),
+        "video": video.cpu().numpy() / 255,
+        "visibs": vis_pred.cpu().numpy(),
+        "confs": conf_pred.cpu().numpy(),
+        "confs_depth": conf_depth.cpu().numpy(),
+    }
+
+    result_dir = os.path.join(temp_dir, "results")
+    os.makedirs(result_dir, exist_ok=True)
+    np.savez(os.path.join(result_dir, "result.npz"), **data_npz)
+
+    depth_dir = os.path.join(temp_dir, "depth")
+    os.makedirs(depth_dir, exist_ok=True)
+    depth_paths = []
+    for idx in range(data_npz["depths"].shape[0]):
+        depth_img = data_npz["depths"][idx]
+        depth_uint16 = (depth_img * 1000).astype(np.uint16)
+        depth_path = os.path.join(depth_dir, f"{idx:06d}.png")
+        cv2.imwrite(depth_path, depth_uint16)
+        depth_paths.append(depth_path)
+
+    intrinsic_file_path = os.path.join(temp_dir, "intrinsics.json")
+    intrinsics_dict = {
+        str(frame_id): data_npz["intrinsics"][frame_id].tolist()
+        for frame_id in range(len(data_npz["intrinsics"]))
+    }
+    with open(intrinsic_file_path, "w", encoding="utf-8") as f:
+        json.dump(intrinsics_dict, f, indent=2)
+    return depth_paths
+
+
+def gpu_run_tracker_da3_init(
+    temp_dir: str,
+    video_name: str,
+    grid_size: int,
+    vo_points: int,
+    fps: int,
+    mode: str,
+    model_path: str,
+    process_res: int,
+    use_ray_pose: bool,
+    debug_depth: bool = False,
+    single_frame: bool = False,
+    export_raw_cloud: bool = False,
+) -> List[str]:
+    """Use DA3 outputs as initial depth/intr/extr, then run SpaTracker tracker forward for refinement."""
+    import torchvision.transforms as T
+
+    out_dir = os.path.join(temp_dir, "results")
+    os.makedirs(out_dir, exist_ok=True)
+    if mode == "offline":
+        tracker_model_arg, tracker_viser_arg = get_tracker_predictor(
+            out_dir, vo_points=vo_points, tracker_model=tracker_model_offline.cuda()
+        )
+    else:
+        tracker_model_arg, tracker_viser_arg = get_tracker_predictor(
+            out_dir, vo_points=vo_points, tracker_model=tracker_model_online.cuda()
+        )
+
+    video_path = os.path.join(temp_dir, f"{video_name}.mp4")
+    mask_path = os.path.join(temp_dir, f"{video_name}.png")
+    video_tensor = process_tensor(video_path, fps)  # (1,T,3,H,W) -> squeeze -> (T,3,H,W)
+    video_tensor = video_tensor.squeeze()
+    if single_frame:
+        video_tensor = video_tensor[:1]
+    T_len, _, H_v, W_v = video_tensor.shape
+
+    # --- run DA3 on首帧 ---
+    rgb0_path = os.path.join(temp_dir, "rgb", "000000.jpg")
+    if not os.path.exists(rgb0_path):
+        raise FileNotFoundError(f"缺少首帧 RGB：{rgb0_path}")
+    model = _get_da3_model(model_path)
+    prediction = model.inference(
+        image=[rgb0_path],
+        process_res=process_res,
+        use_ray_pose=use_ray_pose,
+        export_dir=None,
+        align_to_input_ext_scale=True,
+        export_format="mini_npz",
+    )
+    depth0 = prediction.depth[0]  # (H_d, W_d)
+    Hd, Wd = depth0.shape
+
+    if prediction.extrinsics is not None:
+        ext0 = np.asarray(prediction.extrinsics[0], dtype=np.float32)
+        if ext0.shape == (3, 4):
+            ext0 = np.vstack([ext0, np.array([[0, 0, 0, 1]], dtype=np.float32)])
+        elif ext0.shape != (4, 4):
+            ext0 = np.eye(4, dtype=np.float32)
+    else:
+        ext0 = np.eye(4, dtype=np.float32)
+
+    if prediction.intrinsics is not None:
+        intr0 = np.asarray(prediction.intrinsics[0], dtype=np.float32)
+    else:
+        fx = fy = max(Wd, Hd)
+        cx, cy = Wd / 2.0, Hd / 2.0
+        intr0 = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]], dtype=np.float32)
+
+    # resize depth to match video_tensor spatial size
+    depth_resized = cv2.resize(depth0, (W_v, H_v), interpolation=cv2.INTER_LINEAR)
+    scale_x = W_v / Wd
+    scale_y = H_v / Hd
+    intr_resized = intr0.copy()
+    intr_resized[0, 0] *= scale_x
+    intr_resized[1, 1] *= scale_y
+    intr_resized[0, 2] *= scale_x
+    intr_resized[1, 2] *= scale_y
+
+    depth_tensor = np.repeat(depth_resized[None, ...], T_len, axis=0)
+    intrs = np.repeat(intr_resized[None, ...], T_len, axis=0)
+    extrs = np.repeat(ext0[None, ...], T_len, axis=0)
+    unc_metric = np.ones_like(depth_tensor, dtype=bool)
+
+    if debug_depth:
+        dbg_dir = os.path.join(temp_dir, "debug_da3")
+        os.makedirs(dbg_dir, exist_ok=True)
+        with open(os.path.join(dbg_dir, "da3_init_stats.txt"), "w", encoding="utf-8") as f:
+            def _stats(arr):
+                return np.min(arr), np.median(arr), np.max(arr)
+            f.write(
+                f"DA3 depth (orig HxW={Hd}x{Wd}) min/med/max: "
+                f"{_stats(depth0)}\n"
+                f"DA3 depth resized ({H_v}x{W_v}) min/med/max: "
+                f"{_stats(depth_resized)}\n"
+            )
+
+    # mask handling与原逻辑一致
+    if os.path.exists(mask_path):
+        mask = cv2.imread(mask_path)
+        mask = cv2.resize(mask, (W_v, H_v))
+        mask = mask.sum(axis=-1) > 0
+    else:
+        mask = np.ones((H_v, W_v), dtype=bool)
+        grid_size = 10
+
+    frame_H, frame_W = H_v, W_v
+    grid_pts = get_points_on_a_grid(grid_size, (frame_H, frame_W), device="cuda")
+    if os.path.exists(mask_path):
+        grid_pts_int = grid_pts[0].long()
+        mask_values = mask[
+            grid_pts_int.cpu()[..., 1], grid_pts_int.cpu()[..., 0]
+        ]
+        grid_pts = grid_pts[:, mask_values]
+
+    query_xyt = torch.cat(
+        [torch.zeros_like(grid_pts[:, :, :1]), grid_pts], dim=2
+    )[0].cpu().numpy()
+
+    with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
+        (
+            c2w_traj,
+            intrs_out,
+            point_map,
+            conf_depth,
+            track3d_pred,
+            track2d_pred,
+            vis_pred,
+            conf_pred,
+            video_out,
+        ) = tracker_model_arg.forward(
+            video_tensor,
+            depth=depth_tensor,
+            intrs=intrs,
+            extrs=extrs,
+            queries=query_xyt,
+            fps=1,
+            full_point=False,
+            iters_track=4,
+            query_no_BA=True,
+            fixed_cam=False,
+            stage=1,
+            unc_metric=unc_metric,
+            support_frame=len(video_tensor) - 1,
+            replace_ratio=0.2,
+        )
+
+        max_size = 518
+        h, w = video_out.shape[2:]
+        scale = min(max_size / h, max_size / w)
+        if scale < 1:
+            new_h, new_w = int(h * scale), int(w * scale)
+            video_out = T.Resize((new_h, new_w))(video_out)
+
+    if debug_depth:
+        dbg_dir = os.path.join(temp_dir, "debug_da3")
+        os.makedirs(dbg_dir, exist_ok=True)
+        def _stats_t(tensor):
+            arr = tensor.cpu().numpy()
+            return arr.min(), np.median(arr), arr.max()
+        with open(os.path.join(dbg_dir, "tracker_depth_stats.txt"), "w", encoding="utf-8") as f:
+            f.write(
+                f"Tracker depth min/med/max: {_stats_t(point_map[:,2,...])}\n"
+                f"Tracker intrinsics shape: {intrs_out.shape}\n"
+            )
+
+    data_npz = {
+        "coords": (
+            torch.einsum("tij,tnj->tni", c2w_traj[:, :3, :3].cpu(), track3d_pred[:, :, :3].cpu())
+            + c2w_traj[:, :3, 3][:, None, :].cpu()
+        ).numpy(),
+        "extrinsics": torch.inverse(c2w_traj).cpu().numpy(),
+        "intrinsics": intrs_out.cpu().numpy(),
+        "depths": point_map[:, 2, ...].cpu().numpy(),
+        "video": video_out.cpu().numpy() / 255,
+        "visibs": vis_pred.cpu().numpy(),
+        "confs": conf_pred.cpu().numpy(),
+        "confs_depth": conf_depth.cpu().numpy(),
+    }
+
+    result_dir = os.path.join(temp_dir, "results")
+    os.makedirs(result_dir, exist_ok=True)
+    np.savez(os.path.join(result_dir, "result.npz"), **data_npz)
+
+    depth_dir = os.path.join(temp_dir, "depth")
+    os.makedirs(depth_dir, exist_ok=True)
+    depth_paths = []
+    for idx in range(data_npz["depths"].shape[0]):
+        depth_img = data_npz["depths"][idx]
+        depth_uint16 = (depth_img * 1000).astype(np.uint16)
+        depth_path = os.path.join(depth_dir, f"{idx:06d}.png")
+        cv2.imwrite(depth_path, depth_uint16)
+        depth_paths.append(depth_path)
+
+    intrinsic_file_path = os.path.join(temp_dir, "intrinsics.json")
+    intrinsics_dict = {
+        str(frame_id): data_npz["intrinsics"][frame_id].tolist()
+        for frame_id in range(len(data_npz["intrinsics"]))
+    }
+    with open(intrinsic_file_path, "w", encoding="utf-8") as f:
+        json.dump(intrinsics_dict, f, indent=2)
+    return depth_paths
+
+
+def convert_depth_images_to_video(file_paths: List[str], output_video_path: str, fps: int = 30):
+    if not file_paths:
+        raise ValueError("没有深度图可以合成视频")
+    frame = cv2.imread(file_paths[0], cv2.IMREAD_UNCHANGED)
+    h, w = frame.shape
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    out = cv2.VideoWriter(output_video_path, fourcc, fps, (w, h), isColor=False)
+    for path in file_paths:
+        frame = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+        out.write(frame)
+    out.release()
+
+
+def _resolve_ffmpeg_bin() -> Optional[str]:
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if ffmpeg_bin:
+        return ffmpeg_bin
+    try:
+        import imageio_ffmpeg  # type: ignore
+    except Exception:
+        return None
+    try:
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+def convert_video_to_mp4(input_path: str, output_path: str):
+    ffmpeg_bin = _resolve_ffmpeg_bin()
+    if ffmpeg_bin is None:
+        raise FileNotFoundError(
+            "ffmpeg not found in PATH and imageio-ffmpeg is unavailable; install ffmpeg or imageio-ffmpeg."
+        )
+    command = [
+        ffmpeg_bin,
+        "-i",
+        input_path,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "fast",
+        "-crf",
+        "23",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        "-y",
+        output_path,
+    ]
+    subprocess.run(command, check=True)
+
+
+_da3_model = None
+
+
+def _get_da3_model(model_path: str):
+    """Lazy-load DepthAnything3 model to CUDA, using HF mirror env already set."""
+    global _da3_model
+    if _da3_model is None:
+        try:
+            from depth_anything_3.api import DepthAnything3
+        except ImportError as exc:  # noqa: BLE001
+            raise ImportError(
+                "depth-anything-3 未安装，请先在当前环境安装 DA3。"
+            ) from exc
+        print(f"🚀 Loading DA3 model: {model_path}")
+        _da3_model = DepthAnything3.from_pretrained(model_path).to("cuda")
+    return _da3_model
+
+
+def _write_depth_and_intrinsics(
+    temp_dir: str,
+    depths: np.ndarray,
+    intrs: np.ndarray,
+    extrs: np.ndarray,
+    rgb_paths: List[str],
+    raw_cloud_tag: Optional[str] = None,
+) -> List[str]:
+    """Write depth pngs, intrinsics.json, result.npz to temp_dir."""
+    depth_dir = os.path.join(temp_dir, "depth")
+    os.makedirs(depth_dir, exist_ok=True)
+    depth_paths: List[str] = []
+    for idx in range(depths.shape[0]):
+        depth_img = depths[idx]
+        depth_uint16 = (depth_img * 1000).astype(np.uint16)
+        depth_path = os.path.join(depth_dir, f"{idx:06d}.png")
+        cv2.imwrite(depth_path, depth_uint16)
+        depth_paths.append(depth_path)
+
+    intrinsic_file_path = os.path.join(temp_dir, "intrinsics.json")
+    intrinsics_dict = {str(i): intrs[i].tolist() for i in range(len(intrs))}
+    with open(intrinsic_file_path, "w", encoding="utf-8") as f:
+        json.dump(intrinsics_dict, f, indent=2)
+
+    # video data for npz: replicate rgb to match depth size
+    video_list = []
+    for idx, rgb_path in enumerate(rgb_paths):
+        rgb = cv2.imread(rgb_path)
+        if rgb is None:
+            continue
+        rgb = cv2.cvtColor(rgb, cv2.COLOR_BGR2RGB)
+        if (rgb.shape[0], rgb.shape[1]) != depths.shape[1:]:
+            rgb = cv2.resize(rgb, (depths.shape[2], depths.shape[1]), interpolation=cv2.INTER_LINEAR)
+        video_list.append(rgb.transpose(2, 0, 1) / 255.0)
+    if not video_list:
+        video = np.zeros((depths.shape[0], 3, depths.shape[1], depths.shape[2]), dtype=np.float32)
+    else:
+        # If fewer rgb than depth frames (should not), tile; else trim
+        while len(video_list) < depths.shape[0]:
+            video_list.append(video_list[-1])
+        video = np.stack(video_list[: depths.shape[0]], axis=0).astype(np.float32)
+
+    result_dir = os.path.join(temp_dir, "results")
+    os.makedirs(result_dir, exist_ok=True)
+    np.savez(
+        os.path.join(result_dir, "result.npz"),
+        coords=np.zeros_like(depths)[..., None].repeat(3, axis=-1),  # placeholder
+        extrinsics=extrs,
+        intrinsics=intrs,
+        depths=depths,
+        video=video,
+        visibs=np.zeros((depths.shape[0], 1)),
+        confs=np.zeros((depths.shape[0], 1)),
+        confs_depth=np.zeros_like(depths),
+    )
+
+    if raw_cloud_tag is not None:
+        try:
+            depth = depths[0]
+            intr = intrs[0]
+            extr = extrs[0]
+            H, W = depth.shape
+            ys, xs = np.meshgrid(np.arange(H), np.arange(W), indexing="ij")
+            z = depth.astype(np.float32)
+            valid = z > 1e-6
+            xs = xs[valid].astype(np.float32)
+            ys = ys[valid].astype(np.float32)
+            z = z[valid]
+            fx, fy = intr[0, 0], intr[1, 1]
+            cx, cy = intr[0, 2], intr[1, 2]
+            x_cam = (xs - cx) / fx * z
+            y_cam = (ys - cy) / fy * z
+            pts_cam = np.stack([x_cam, y_cam, z, np.ones_like(z)], axis=1)
+            pts_world = pts_cam @ np.linalg.inv(extr).T
+            pts_world = pts_world[:, :3]
+            rgb = None
+            if rgb_paths:
+                img = cv2.imread(str(rgb_paths[0]))
+                if img is not None:
+                    img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+                    rgb = img.reshape(-1, 3)[np.flatnonzero(valid)]
+            cloud = trimesh.points.PointCloud(pts_world, colors=rgb)
+            out_path = os.path.join(temp_dir, f"raw_scene_cloud_{raw_cloud_tag}.ply")
+            cloud.export(out_path)
+            print(f"📁 原始场景点云导出: {out_path}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"⚠️ 原始点云导出失败：{exc}")
+    return depth_paths
+
+
+def _estimate_depth_with_da3(
+    state: SessionState,
+    model_path: str,
+    process_res: int,
+    use_ray_pose: bool,
+    export_raw_cloud: bool = False,
+) -> List[str]:
+    """Run DA3 on the first RGB frame, replicate to all frames, and return depth paths."""
+    # collect rgb frames
+    rgb_dir = os.path.join(state.temp_dir, "rgb")
+    rgb_paths = sorted(glob.glob(os.path.join(rgb_dir, "*.jpg")))
+    if not rgb_paths:
+        raise FileNotFoundError(f"未找到 RGB 帧: {rgb_dir}")
+
+    first_rgb = rgb_paths[0]
+
+    model = _get_da3_model(model_path)
+
+    # Run inference on first frame
+    prediction = model.inference(
+        image=[first_rgb],
+        process_res=process_res,
+        use_ray_pose=use_ray_pose,
+        export_dir=None,
+        align_to_input_ext_scale=True,
+        export_format="mini_npz",
+    )
+
+    depth0 = prediction.depth[0]  # (H, W)
+    H, W = depth0.shape
+
+    # Extrinsics / intrinsics
+    if prediction.extrinsics is not None:
+        ext0 = np.asarray(prediction.extrinsics[0], dtype=np.float32)
+        if ext0.shape == (3, 4):
+            ext0 = np.vstack([ext0, np.array([[0, 0, 0, 1]], dtype=np.float32)])
+        elif ext0.shape != (4, 4):
+            ext0 = np.eye(4, dtype=np.float32)
+    else:
+        ext0 = np.eye(4, dtype=np.float32)
+
+    if prediction.intrinsics is not None:
+        intr0 = prediction.intrinsics[0]
+    else:
+        fx = fy = max(H, W)
+        cx = W / 2.0
+        cy = H / 2.0
+        intr0 = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]], dtype=np.float32)
+
+    frame_count = len(rgb_paths)
+    depths = np.repeat(depth0[None, ...], frame_count, axis=0).astype(np.float32)
+    intrs = np.repeat(intr0[None, ...], frame_count, axis=0).astype(np.float32)
+    extrs = np.repeat(ext0[None, ...], frame_count, axis=0).astype(np.float32)
+
+    depth_paths = _write_depth_and_intrinsics(
+        state.temp_dir,
+        depths,
+        intrs,
+        extrs,
+        rgb_paths,
+        raw_cloud_tag="da3_init_raw" if export_raw_cloud else None,
+    )
+    return depth_paths
+
+
+def estimate_depth_intrinsic(
+    state: SessionState,
+    grid_size: int,
+    vo_points: int,
+    fps: int,
+    processing_mode: str,
+    tracker_cfg: Optional[Dict] = None,
+) -> Optional[str]:
+    if processing_mode == "da3":
+        tracker_cfg = tracker_cfg or {}
+        model_path = tracker_cfg.get("da3_model_path", "depth-anything/DA3NESTED-GIANT-LARGE")
+        process_res = int(tracker_cfg.get("da3_process_res", 518))
+        use_ray_pose = bool(tracker_cfg.get("da3_use_ray_pose", False))
+        depth_names = _estimate_depth_with_da3(state, model_path, process_res, use_ray_pose)
+    elif processing_mode == "da3_direct":
+        tracker_cfg = tracker_cfg or {}
+        model_path = tracker_cfg.get("da3_model_path", "depth-anything/DA3NESTED-GIANT-LARGE")
+        process_res = int(tracker_cfg.get("da3_process_res", 518))
+        use_ray_pose = bool(tracker_cfg.get("da3_use_ray_pose", False))
+        depth_names = _estimate_depth_with_da3(state, model_path, process_res, use_ray_pose)
+    elif processing_mode == "da3_init":
+        tracker_cfg = tracker_cfg or {}
+        model_path = tracker_cfg.get("da3_model_path", "depth-anything/DA3NESTED-GIANT-LARGE")
+        process_res = int(tracker_cfg.get("da3_process_res", 518))
+        use_ray_pose = bool(tracker_cfg.get("da3_use_ray_pose", False))
+        debug_depth = bool(tracker_cfg.get("da3_debug_depth", False))
+        single_frame = bool(tracker_cfg.get("single_frame_mode", False))
+        depth_names = gpu_run_tracker_da3_init(
+            state.temp_dir,
+            state.video_name,
+            grid_size,
+            vo_points,
+            fps,
+            "offline",  # 保持与默认一致，若需 online 可扩展配置
+            model_path,
+            process_res,
+            use_ray_pose,
+            debug_depth,
+            single_frame,
+        )
+    else:
+        depth_names = gpu_run_tracker(
+            state.temp_dir, state.video_name, grid_size, vo_points, fps, processing_mode
+        )
+    depth_dir = os.path.join(state.temp_dir, "depth")
+    depth_video_path = os.path.join(depth_dir, "depth.mp4")
+    depth_video_converted = os.path.join(depth_dir, "depth_new.mp4")
+    convert_depth_images_to_video(depth_names, depth_video_path, fps=VIDEO_FPS)
+    convert_video_to_mp4(depth_video_path, depth_video_converted)
+    os.remove(depth_video_path)
+    return depth_video_converted
+
+
+# ---------------------------------------------------------------------------
+# 生成相关：final mask / masking / 3D
+# ---------------------------------------------------------------------------
+
+
+def get_seed(randomize_seed: bool, seed: int) -> int:
+    return np.random.randint(0, MAX_SEED) if randomize_seed else seed
+
+
+def generate_final_mask(seg_path, depth_path, out_path, area_threshold=100, max_iter=50):
+    seg = cv2.imread(seg_path, cv2.IMREAD_GRAYSCALE)
+    depth = cv2.imread(depth_path, cv2.IMREAD_UNCHANGED)
+    object_mask = seg > 128
+    object_depths = depth[object_mask]
+    min_depth = np.percentile(object_depths, 90)
+    occluder_mask = (depth < min_depth) & (~object_mask)
+    kernel = np.ones((3, 3), np.uint8)
+    occluder_mask = cv2.erode(occluder_mask.astype(np.uint8), kernel, iterations=1)
+    x, y, w, h = cv2.boundingRect(object_mask.astype(np.uint8))
+    occluder_mask_bbox = np.zeros_like(occluder_mask)
+    occluder_mask_bbox[y : y + h, x : x + w] = occluder_mask[y : y + h, x : x + w]
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
+        occluder_mask_bbox, connectivity=8
+    )
+    filtered_mask = np.zeros_like(occluder_mask_bbox)
+    for i in range(1, num_labels):
+        if stats[i, cv2.CC_STAT_AREA] >= area_threshold:
+            filtered_mask[labels == i] = 1
+    dilated_occluder = filtered_mask.copy()
+    for _ in range(max_iter):
+        overlap = (dilated_occluder > 0) & (object_mask > 0)
+        if np.any(overlap):
+            break
+        dilated_occluder = cv2.dilate(dilated_occluder, kernel, iterations=1)
+    gap_mask = (dilated_occluder > 0) & (~filtered_mask.astype(bool)) & (~object_mask)
+    filtered_mask[gap_mask] = 1
+    final_mask = np.ones_like(seg, dtype=np.uint8) * 255
+    final_mask[object_mask] = 188
+    final_mask[filtered_mask > 0] = 0
+    return Image.fromarray(final_mask)
+
+
+def mask_image(rgb_path, mask_path) -> Image.Image:
+    input_img = Image.open(rgb_path)
+    input_np = np.array(input_img)
+    has_alpha = input_img.mode == "RGBA" and not np.all(input_np[:, :, 3] == 255)
+    if has_alpha:
+        output = input_img
+        mask_binary = input_np[:, :, 3]
+    else:
+        mask_img = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
+        _, mask_binary = cv2.threshold(mask_img, 1, 255, cv2.THRESH_BINARY)
+        rgb_img = cv2.cvtColor(np.array(input_img.convert("RGB")), cv2.COLOR_RGB2BGR)
+        result_img = cv2.bitwise_and(rgb_img, rgb_img, mask=mask_binary)
+        output = Image.fromarray(cv2.cvtColor(result_img, cv2.COLOR_BGR2RGB))
+    output_np = np.array(output)
+    if output.mode == "RGBA":
+        alpha = output_np[:, :, 3]
+    else:
+        alpha = mask_binary
+    bbox = np.argwhere(alpha > 0.8 * 255)
+    if len(bbox) == 0:
+        return output
+    y0, x0 = bbox.min(axis=0)
+    y1, x1 = bbox.max(axis=0)
+    center = ((x0 + x1) / 2, (y0 + y1) / 2)
+    size = int(max(x1 - x0, y1 - y0) * 1.2)
+    bbox = (
+        int(center[0] - size // 2),
+        int(center[1] - size // 2),
+        int(center[0] + size // 2),
+        int(center[1] + size // 2),
+    )
+    output = output.crop(bbox)
+    output = output.resize((518, 518), Image.LANCZOS)
+    output_np = np.array(output).astype(np.float32) / 255
+    if output_np.shape[2] == 4:
+        output_np = output_np[:, :, :3] * output_np[:, :, 3:4]
+    return Image.fromarray((output_np * 255).astype(np.uint8))
+
+
+def _prepare_unilat_masked_image(image: Image.Image, mask: Optional[Image.Image]) -> Image.Image:
+    """将 final_mask 转成 RGBA，以最大化 UniLat3D 的前景信号。"""
+    if mask is None:
+        return image.convert("RGB")
+    mask_np = np.array(mask)
+    object_mask = mask_np == 188
+    if not np.any(object_mask):
+        object_mask = mask_np < 255
+    alpha = (object_mask.astype(np.uint8)) * 255
+    rgb_np = np.array(image.convert("RGB"))
+    rgba = np.dstack([rgb_np, alpha])
+    return Image.fromarray(rgba)
+
+
+def get_unilat_pipeline(pipeline_path: str) -> UniLatImageTo3DPipeline:
+    if not pipeline_path:
+        raise ValueError("UniLat3D pipeline 路径未设置")
+    expanded = os.path.expanduser(pipeline_path)
+    resolved = expanded if os.path.exists(expanded) else pipeline_path
+    cached = _unilat_pipelines.get(resolved)
+    if cached is None:
+        print(f"🚀 Loading UniLat3D pipeline from {resolved} ...")
+        cached = UniLatImageTo3DPipeline.from_pretrained(resolved)
+        cached.cuda()
+        _unilat_pipelines[resolved] = cached
+    return cached
+
+
+def generate_3d(
+    image: Image.Image,
+    mask,
+    temp_dir: str,
+    export_format: str,
+    seed: int = -1,
+    ss_guidance_strength: float = 7.5,
+    ss_sampling_steps: int = 12,
+    slat_guidance_strength: float = 15,
+    slat_sampling_steps: int = 25,
+    is_occluded: bool = False,
+):
+    if seed == -1:
+        seed = np.random.randint(0, MAX_SEED)
+    if is_occluded:
+        outputs = trellis_pipeline.run_multi_image(
+            [image],
+            [mask],
+            seed=seed,
+            formats=["mesh", "gaussian"],
+            sparse_structure_sampler_params={
+                "steps": ss_sampling_steps,
+                "cfg_strength": ss_guidance_strength,
+            },
+            slat_sampler_params={
+                "steps": slat_sampling_steps,
+                "cfg_strength": slat_guidance_strength,
+            },
+        )
+        generated_mesh = outputs["mesh"][0]
+        generated_gs = outputs["gaussian"][0]
+        model_dir = os.path.join(temp_dir, "model")
+        model_middle_dir = os.path.join(model_dir, "middle_file")
+        os.makedirs(model_middle_dir, exist_ok=True)
+        output_id = str(uuid.uuid4())
+        video_path = f"{model_middle_dir}/{output_id}_preview.mp4"
+        mesh_path = f"{model_dir}/model.{export_format}"
+        video_geo = render_utils.render_video(
+            generated_gs, resolution=1024, num_frames=120
+        )["color"]
+        imageio.mimsave(video_path, video_geo, fps=15)
+        trimesh_mesh = postprocessing_utils.to_glb(
+            generated_gs, generated_mesh, verbose=False
+        )
+    else:
+        outputs = hi3dgen_pipeline.run(
+            image,
+            seed=seed,
+            formats=["mesh", "gaussian"],
+            preprocess_image=True,
+            sparse_structure_sampler_params={
+                "steps": ss_sampling_steps,
+                "cfg_strength": ss_guidance_strength,
+            },
+            slat_sampler_params={
+                "steps": slat_sampling_steps,
+                "cfg_strength": slat_guidance_strength,
+            },
+        )
+        generated_mesh = outputs["mesh"][0]
+        generated_gs = outputs["gaussian"][0]
+        model_dir = os.path.join(temp_dir, "model")
+        model_middle_dir = os.path.join(model_dir, "middle_file")
+        os.makedirs(model_middle_dir, exist_ok=True)
+        output_id = str(uuid.uuid4())
+        video_path = f"{model_middle_dir}/{output_id}_preview.mp4"
+        mesh_path = f"{model_dir}/model.{export_format}"
+        video_geo = render_utils_hi3dgen.render_video(
+            generated_mesh, resolution=1024, num_frames=120
+        )["color"]
+        imageio.mimsave(video_path, video_geo, fps=15)
+        trimesh_mesh = postprocessing_utils_hi3dgen.to_trimesh(
+            generated_gs, generated_mesh, verbose=False
+        )
+    R = trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0])
+    trimesh_mesh.apply_transform(R)
+    trimesh_mesh.export(mesh_path, file_type="obj")
+    high_mesh_path = f"{model_middle_dir}/{output_id}_high_mesh.obj"
+    save_mesh(generated_mesh, high_mesh_path)
+    return video_path, mesh_path, high_mesh_path
+
+
+def generate_3d_unilat(
+    image: Image.Image,
+    mask: Optional[Image.Image],
+    temp_dir: str,
+    export_format: str,
+    seed: int,
+    *,
+    pipeline_path: str,
+    sampler_steps: int = 50,
+    cfg_strength: float = 5.0,
+    preview_resolution: int = 1024,
+    preview_frames: int = 120,
+    simplify_ratio: float = 0.95,
+    texture_size: int = 1024,
+    preprocess_image: bool = True,
+    preview_bg_color: Tuple[float, float, float] = (1.0, 1.0, 1.0),
+):
+    """使用 UniLat3D 生成 3D 资产，与 generate_3d 返回格式保持一致。"""
+    if seed == -1:
+        seed = np.random.randint(0, MAX_SEED)
+
+    pipeline = get_unilat_pipeline(pipeline_path)
+    masked_input = _prepare_unilat_masked_image(image, mask)
+
+    sampler_params = {
+        "steps": sampler_steps,
+        "cfg_strength": cfg_strength,
+    }
+    outputs = pipeline.run(
+        masked_input,
+        seed=seed,
+        formats=["mesh", "gaussian"],
+        unilat_sampler_params=sampler_params,
+        preprocess_image=preprocess_image,
+    )
+
+    generated_mesh = outputs["mesh"][0]
+    generated_gs = outputs["gaussian"][0]
+
+    model_dir = os.path.join(temp_dir, "model")
+    model_middle_dir = os.path.join(model_dir, "middle_file")
+    os.makedirs(model_middle_dir, exist_ok=True)
+    output_id = str(uuid.uuid4())
+    video_path = f"{model_middle_dir}/{output_id}_preview.mp4"
+    mesh_path = f"{model_dir}/model.{export_format}"
+
+    video_geo = unilat_render_utils.render_video(
+        generated_gs,
+        resolution=preview_resolution,
+        num_frames=preview_frames,
+        bg_color=preview_bg_color,
+    )["color"]
+    imageio.mimsave(video_path, video_geo, fps=15)
+
+    trimesh_mesh = unilat_post_utils.to_glb(
+        generated_gs,
+        generated_mesh,
+        simplify=simplify_ratio,
+        texture_size=int(texture_size),
+    )
+    R = trimesh.transformations.rotation_matrix(np.pi / 2, [1, 0, 0])
+    trimesh_mesh.apply_transform(R)
+    trimesh_mesh.export(mesh_path, file_type=export_format)
+
+    high_mesh_path = f"{model_middle_dir}/{output_id}_high_mesh.obj"
+    save_mesh(generated_mesh, high_mesh_path)
+    return video_path, mesh_path, high_mesh_path
+
+
+def save_mesh(mesh_result, filename):
+    vertices = (
+        mesh_result.vertices.cpu().numpy()
+        if hasattr(mesh_result.vertices, "cpu")
+        else mesh_result.vertices
+    )
+    faces = (
+        mesh_result.faces.cpu().numpy()
+        if hasattr(mesh_result.faces, "cpu")
+        else mesh_result.faces
+    )
+    mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
+    if mesh_result.vertex_attrs is not None:
+        attrs = (
+            mesh_result.vertex_attrs.cpu().numpy()
+            if hasattr(mesh_result.vertex_attrs, "cpu")
+            else mesh_result.vertex_attrs
+        )
+        mesh.visual.vertex_colors = attrs
+    mesh.export(filename)
+
+
+def recover_true_scale(
+    normal_model_path: str,
+    anchor_depth_name: str,
+    anchor_intrinsic: List[List[float]],
+    anchor_image_name: str,
+    anchor_mask_name: str,
+    output_dir: str,
+):
+    intrinsic_path = os.path.join(output_dir, "anchor_file")
+    os.makedirs(intrinsic_path, exist_ok=True)
+    intrinsic_file = os.path.join(intrinsic_path, "intrinsic.txt")
+    np.savetxt(intrinsic_file, anchor_intrinsic, fmt="%.6f")
+    mid_dir = os.path.join(output_dir, "mid_files")
+    os.makedirs(mid_dir, exist_ok=True)
+    scaled_mesh_path = os.path.join(mid_dir, "scaled_mesh.obj")
+    scaled_mesh, pose, final_scale = recover_scale(
+        normal_model_path,
+        anchor_depth_name,
+        anchor_image_name,
+        anchor_mask_name,
+        intrinsic_file,
+        "test",
+        mid_dir,
+    )
+    scaled_mesh.export(scaled_mesh_path)
+    return scaled_mesh_path, final_scale, pose
+
+
+__all__ = [
+    "SessionState",
+    "VIDEO_FPS",
+    "MAX_SEED",
+    "prepare_session_from_video",
+    "estimate_depth_intrinsic",
+    "generate_final_mask",
+    "mask_image",
+    "generate_3d",
+    "generate_3d_unilat",
+    "recover_true_scale",
+    "get_seed",
+    "convert_video_to_mp4",
+    "get_unilat_pipeline",
+]
