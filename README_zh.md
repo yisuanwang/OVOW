@@ -31,7 +31,7 @@
 
 ```bash
 # 0) 取仓库
-git clone https://github.com/yisuanwang/OVOW.git && cd OVOW
+git clone https://github.com/OneVideoOneWorld/OVOW.git && cd OVOW
 
 # 1) 建 3 个 conda 环境(自动装 torch + 依赖 + 编译 CUDA 扩展;最耗时的一步,约 30-60min)
 bash environment/create_envs.sh        # 结束时打印该填进 .env 的 3 个解释器路径
@@ -49,12 +49,38 @@ bash setup.sh
 # 5) 下载权重(~55GB,全自动;SAM3 是 HF gated 仓库,需先 `huggingface-cli login` 并在网页同意条款)
 bash download_ckpts.sh
 
-# 6) 冒烟测试(自带预检:缺 key / blender / 环境 / 权重会直接告诉你缺什么)
-bash examples/smoke_test.sh
+# 6) 跑通随包的 examples(见下)
+bash examples/smoke_test.sh          # 单图,短链路,约 3-5min
+bash examples/smoke_test_video.sh    # 单视频,完整 4D 链路,约 19-22min
 ```
 
 哪一步卡住了看下面的[故障排查](#故障排查)。三个环境的 torch/CUDA 版本表,以及
 `create_envs.sh` 所自动化的逐条手动安装命令,见 [environment/README.md](environment/README.md)。
+
+### 「复现」在这里的含义
+
+复现目标就是随包的 `examples/`:两个例子都跑出产物,即视为安装可用。两个脚本都以预检开头,
+缺什么直接点名(Qwen 后端 / blender / conda 解释器 / SAM3 与 Motion324 权重),而不是跑到
+一半才挂;都以产物断言结尾,校验关键产物存在且非空——**光看退出码为 0 不算跑通**。
+
+| 脚本 | 输入 | 步骤 | 产物(在 `outputs/` 下) |
+|---|---|---|---|
+| `examples/smoke_test.sh` | `examples/images/desk_banana.png` | 1 2 6 7 14 17 18(不含 deform) | `smoke/image_pipeline_<时间戳>/desk_banana/` |
+| `examples/smoke_test_video.sh` | `examples/videos/instance_000008.mp4`(768×768,108 帧) | 全链路,含 deform | `smoke_video/ws/instance_000008_<时间戳>_<hash>/` |
+
+两者断言的三个产物(单图链路为 `.png`,视频链路为 `.mp4`):
+
+```
+scene_anim_blender_physics_with_deform.glb                            # 最终全场景 GLB
+fullscene_deform_objseq_white_left_rgb_right_split10_h264.{png,mp4}   # 白模 vs 输入
+fullscene_deform_objseq_textured_left_rgb_right_split10_h264.{png,mp4} # 贴图 vs 输入
+```
+
+`smoke_test_video.sh` 可传视频路径,换成你自己的片子:
+`bash examples/smoke_test_video.sh /path/to/your.mp4`。
+
+注意生成式步骤未固定随机种子,因此每次跑出的网格与渲染都不同。这里的标准是**链路跑完并产出
+上述产物**,而不是逐位一致。
 
 ## 使用
 
@@ -72,7 +98,7 @@ bash scripts/run_video_batch.sh --video-dir /path/videos --gpu 0 --out ./outputs
 bash scripts/run_batch.sh --in /path/inputs --gpus 0,1,2,3 --out ./outputs
 ```
 
-产物位置:视频在 `<out>/ws/<name>_<时间戳>/`,单图在 `<out>/image_pipeline_<时间戳>/<name>/`:
+产物位置:视频在 `<out>/ws/<name>_<时间戳>_<hash>/`,单图在 `<out>/image_pipeline_<时间戳>/<name>/`:
 - `scene_anim_blender_physics_with_deform.glb` — 最终全场景动画 GLB
 - `fullscene_deform_*_h264.mp4` — 白模/贴图渲染对比视频
 

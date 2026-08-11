@@ -35,7 +35,7 @@ for an entire batch.
 
 ```bash
 # 0) Clone
-git clone https://github.com/yisuanwang/OVOW.git && cd OVOW
+git clone https://github.com/OneVideoOneWorld/OVOW.git && cd OVOW
 
 # 1) Create the 3 conda envs (installs torch + deps + compiles CUDA extensions;
 #    the slowest step, ~30-60 min)
@@ -56,14 +56,43 @@ bash setup.sh
 #    `huggingface-cli login` and accept its terms on the web page first)
 bash download_ckpts.sh
 
-# 6) Smoke test (with preflight checks: tells you exactly what is missing —
-#    key / blender / envs / weights)
-bash examples/smoke_test.sh
+# 6) Reproduce the bundled examples (see below)
+bash examples/smoke_test.sh          # single image, short chain, ~3-5 min
+bash examples/smoke_test_video.sh    # single video, full 4D chain, ~19-22 min
 ```
 
 If a step fails, see [Troubleshooting](#troubleshooting) below. For the per-environment
 torch/CUDA version table and the manual, step-by-step install commands that
 `create_envs.sh` automates, see [environment/README.md](environment/README.md).
+
+### What "reproduced" means here
+
+The reproduction target is the bundled `examples/` — running both of them through to
+their artifacts is the bar for a working installation. Both scripts start with a
+preflight that names exactly what is missing (Qwen backend / blender / conda
+interpreters / SAM3 and Motion324 weights) instead of failing halfway through, and both
+end by asserting that the key artifacts exist and are non-empty — a zero exit code alone
+does not count as reproduced.
+
+| Script | Input | Steps | Artifacts under `outputs/` |
+|---|---|---|---|
+| `examples/smoke_test.sh` | `examples/images/desk_banana.png` | 1 2 6 7 14 17 18 (no deform) | `smoke/image_pipeline_<ts>/desk_banana/` |
+| `examples/smoke_test_video.sh` | `examples/videos/instance_000008.mp4` (768×768, 108 frames) | full chain incl. deform | `smoke_video/ws/instance_000008_<ts>_<key>/` |
+
+Both assert these three artifacts (`.png` for the image chain, `.mp4` for the video chain):
+
+```
+scene_anim_blender_physics_with_deform.glb                          # final full-scene GLB
+fullscene_deform_objseq_white_left_rgb_right_split10_h264.{png,mp4} # white-model vs input
+fullscene_deform_objseq_textured_left_rgb_right_split10_h264.{png,mp4} # textured vs input
+```
+
+`smoke_test_video.sh` also takes a video path, so you can point it at your own clip:
+`bash examples/smoke_test_video.sh /path/to/your.mp4`.
+
+Note that the generative steps do not run with a fixed seed, so meshes and renders differ
+between runs. The bar is that the chain completes and produces the artifacts above, not
+bit-identical output.
 
 ## Usage
 
@@ -81,7 +110,7 @@ bash scripts/run_video_batch.sh --video-dir /path/videos --gpu 0 --out ./outputs
 bash scripts/run_batch.sh --in /path/inputs --gpus 0,1,2,3 --out ./outputs
 ```
 
-Outputs: videos under `<out>/ws/<name>_<timestamp>/`, single images under
+Outputs: videos under `<out>/ws/<name>_<timestamp>_<key>/`, single images under
 `<out>/image_pipeline_<timestamp>/<name>/`:
 - `scene_anim_blender_physics_with_deform.glb` — final full-scene animated GLB
 - `fullscene_deform_*_h264.mp4` — white-model / textured rendered comparison videos
