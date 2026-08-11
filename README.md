@@ -61,9 +61,9 @@ bash download_ckpts.sh
 bash examples/smoke_test.sh
 ```
 
-If a step fails: env/CUDA alignment → [environment/README.md](environment/README.md);
-reproduction details & recovery → [docs/REPRODUCE.md](docs/REPRODUCE.md);
-runtime errors → the Troubleshooting section of [docs/architecture.md](docs/architecture.md).
+If a step fails, see [Troubleshooting](#troubleshooting) below. For the per-environment
+torch/CUDA version table and the manual, step-by-step install commands that
+`create_envs.sh` automates, see [environment/README.md](environment/README.md).
 
 ## Usage
 
@@ -101,9 +101,114 @@ Outputs: videos under `<out>/ws/<name>_<timestamp>/`, single images under
 | Deformable poses | frame_track per-frame poses | opg env (same as above) |
 | Assembly / rendering | Full-scene GLB export + rendered comparisons | blender |
 
-More: [docs/architecture.md](docs/architecture.md) (full steps / data flow / performance) ·
-[docs/batch.md](docs/batch.md) (batching & resident serving) ·
-[docs/occlusion.md](docs/occlusion.md) (occlusion completion branch, in design)
+### Pipeline steps
+
+The entry scripts accept an explicit list of step numbers as trailing arguments
+(`bash scripts/run_video.sh --name eagle --video x.mp4 1 2 3 4 5 6 7 8 10 13 14 17 18`).
+With no steps given, `run_video.sh` runs the full chain and `run_image.sh` runs the
+image-only subset. Steps 15/16/19 are optional and off by default.
+
+| step | What it does | env / service |
+|---|---|---|
+| 1 | Qwen object labeling + static/rigid/deform classification | API or local Qwen3-VL |
+| 2 | SAM3 per-frame masks | sam3 env (sam3-server in batch mode) |
+| 3 | Build deform inputs (object-centered video) | opg (light) |
+| 4 | Deformable mesh generation | Motion324 (motion env) |
+| 5 | Scan Motion324 outputs → manifest | light |
+| 6 | Static/rigid reconstruction (mesh + pose) | **opg-server (resident)** |
+| 7 | Ground-plane fitting | opg (geometry) |
+| 8 | Deformable poses (frame_track) | **opg-server (resident)** |
+| 10 | Merge full-scene mesh sequence | blender |
+| 13 / 14 | Export full-scene GLB (pre-physics / physics) | blender |
+| 17 / 18 | Render white-model / textured comparison videos | blender |
+
+Default reconstruction backbone is `uplegacy` = legacy/Hi3DGen generation plus the
+upgraded pose chain (romav2 matching + zero-iteration scale recovery + all models
+resident in-process). It needs RoMaV2 and the Hi3DGen / SpaTrackerV2 / FoundationPose
+weights (all covered by step 5 above) and does **not** need TRELLIS2/CuMesh — those are
+only for `--recon-backbone trellis2`.
+
+Runtime is ~19–22 min per video end-to-end, almost entirely compute (step 6 ~6 min +
+deform ~9–11 min + rendering); model loading is a one-off ~1–3 min service startup.
+
+### Resident serving (batch mode)
+
+`run_video_batch.sh` and `run_batch.sh` start and stop opg-server + sam3-server
+automatically, each with its own queue — nothing to configure. Heavy models
+(SAM3, opg core, RoMaV2, FoundationPose) are then loaded once for the whole batch
+instead of once per video; Motion324 + Hunyuan (step 4) still load per video.
+Resident serving pays off across many videos — for a single video it is a wash,
+so single runs (`run_image.sh` / `run_video.sh`) stay in-process by default.
+
+To manage the services manually across several batches:
+
+```bash
+bash scripts/servers/opg_server.sh  ensure --gpu 0   # ensure = start only if not already running
+bash scripts/servers/opg_server.sh  status
+bash scripts/servers/opg_server.sh  stop
+bash scripts/servers/sam3_server.sh ensure --gpu 0
+```
+
+To make a *single* run reuse manually started services, export the queues explicitly.
+The engine treats "queue variable non-empty" as "use the server" and does **not**
+health-check it, so exporting a queue with no server running will hang until timeout:
+
+```bash
+export OPG_SERVER_QUEUE=/tmp/opg_server_main_q SAM3_SERVER_QUEUE=/tmp/sam3_server_q
+bash scripts/run_video.sh --name eagle --video /path/eagle.mp4
+```
+
+### Key environment variables
+
+All have sensible defaults in [configs/paths.sh](configs/paths.sh); override in `.env`.
+
+| Variable | Effect |
+|---|---|
+| `OPG_SERVER_QUEUE` / `SAM3_SERVER_QUEUE` | route step 6/8 and step 2 through the resident services |
+| `OPG_MATCHER=romav2` | use RoMaV2 dense matching for scale recovery |
+| `OPG_SCALE_REFINE_ITERS=0` | zero-iteration scale recovery (~5x faster; converges on the first pass under romav2) |
+| `OPG_ROMAV2_INPROC=1` | keep RoMaV2 resident in-process |
+| `OPG_FP_RESIDENT=1` | keep the FoundationPose predictor as an in-process singleton |
+| `QWEN_BACKEND=local` | run step 1 labeling on a local Qwen3-VL instead of the DashScope API |
+| `HF_ENDPOINT=https://hf-mirror.com` | mirror for weight downloads |
+
+## Troubleshooting
+
+**Environment build (step 1) — the most likely thing to need per-platform tuning.**
+The `opg` env compiles extensions on the machine (flash-attn / pytorch3d /
+FoundationPose). `create_envs.sh` handles each env independently and can be re-run
+per env (`bash environment/create_envs.sh opg`); the version table and the equivalent
+manual commands are in [environment/README.md](environment/README.md).
+
+- `nvcc not found` → install CUDA Toolkit 12.1+ and put it on `PATH`.
+- arch/ABI mismatch → confirm torch is the cu121 wheel and `nvcc -V` is ≥ 12.1.
+- flash-attn compiles too slowly or fails → use an official prebuilt wheel matching cu121 + torch 2.4.
+
+**No DashScope account (step 2).** Set `QWEN_BACKEND="local"` in `.env` to run step 1
+on a local Qwen3-VL. The image path pulls `Qwen/Qwen3-VL-8B-Instruct` from HF
+automatically; you can also predownload with
+`masking/download_qwen3_vl_8b_hf_mirror.sh` and point at it with `--qwen-model /path`.
+
+**Placeholder expansion is one-shot (step 4).** `setup.sh` runs `configure.sh`, which
+expands `@ENGINE_DIR@`, `@OPG_PY@`, `@BLENDER_BIN@` and friends into the paths from
+your `.env`. Once expanded the tokens are consumed, so re-running it after editing
+`.env` will not update them. To reconfigure, restore the tree first:
+
+```bash
+git checkout -- engine/ third_party/ masking/ && bash configure.sh
+```
+
+**Weights (step 5).**
+- `facebook/sam3` is a gated HF repo: `huggingface-cli login` and accept its terms on the model page first.
+- RoMaV2 weights need no download — torch.hub fetches them on first run.
+- TRELLIS weights are only needed for `--recon-backbone trellis2`: `OVOW_DL_TRELLIS2=1 bash download_ckpts.sh` (+~20GB).
+- The script creates two symlinks the engine expects: `engine/checkpoints/OnePoseViaGen → ckpts/OnePoseViaGen` and `third_party/sam3/checkpoints/sam3/sam3.pt → ckpts/sam3/sam3.pt`.
+
+**Runtime errors.**
+- `server not ready` → the service is still loading (opg takes ~1–3 min); check the service log in the queue directory.
+- `motion manifest missing` (step 8) → step 5 did not run; make sure your step list includes `5`.
+- `API key empty` → check that `APIKEY_FILE` exists and contains `sk-...`, or switch to offline labeling with `QWEN_BACKEND=local`.
+- Services will not stop → `bash scripts/servers/opg_server.sh stop`, or `pkill -f opg_server.py`.
 
 ## Citation
 
@@ -152,4 +257,3 @@ However, third-party components bundled in this release carry **non-commercial**
 so the assembled repository uses **mixed licenses** and is for
 **non-commercial research / evaluation use only** —
 see [NOTICE](NOTICE) and [THIRD_PARTY.md](THIRD_PARTY.md).
-Maintainers should also follow the [release checklist](docs/RELEASE.md) before publishing a snapshot.

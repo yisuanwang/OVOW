@@ -9,7 +9,7 @@ IMG="$HERE/examples/images/desk_banana.png"
 fail=0
 if [[ "${QWEN_BACKEND:-api}" == "api" && -z "$(ovow_api_key)" ]]; then
   echo "[预检失败] step1 需要 Qwen 标注:在 .env 里填 DASHSCOPE_API_KEY(或 APIKEY_FILE),"
-  echo "           或设 QWEN_BACKEND=\"local\" 走本地 Qwen3-VL(见 docs/REPRODUCE.md 第 2 步)。"
+  echo "           或设 QWEN_BACKEND=\"local\" 走本地 Qwen3-VL(见 README「故障排查」)。"
   fail=1
 fi
 if ! command -v "$BLENDER_BIN" >/dev/null 2>&1 && [[ ! -x "$BLENDER_BIN" ]]; then
@@ -34,6 +34,6 @@ rc=$?
 if [[ $rc -eq 0 ]]; then
   echo "=== 完成:产物在 $HERE/outputs/smoke/(单图链路的运行目录为 image_pipeline_<时间戳>/desk_banana/)==="
 else
-  echo "=== 失败(exit $rc):按上方日志定位;常见问题见 docs/architecture.md「故障排查」 ==="
+  echo "=== 失败(exit $rc):按上方日志定位;常见问题见 README「故障排查」 ==="
 fi
 exit $rc
