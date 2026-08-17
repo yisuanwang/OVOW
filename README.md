@@ -1,3 +1,5 @@
+
+
 <div align="center">
 
 # One Video, One World: Turning Monocular Video into Physical 4D Scenes
@@ -43,7 +45,7 @@ We introduce **OVOW**, the first **training-free** system that reconstructs *ins
 - **Fully training-free.** Composes pretrained foundation models into a tightly integrated pipeline; no task-specific training.
 - **Unified motion model.** All motion — static, rigid, and deformable — is modeled via direct vertex deformation, with **no** category priors or skeleton rigging.
 - **New benchmark & data engine.** The first benchmark scoring geometric correctness, instance separation, and physical plausibility beyond visual fidelity; the same pipeline synthesizes paired *video ↔ 4D scene* data at scale.
-- **Fast & stable.** On video, amortizes to **3.35 s/frame** — one to two orders of magnitude faster than single-image baselines — while reconstructed scenes stay physically stable under gravity in simulation.
+- **Fast & stable.** On monocular video, amortizes to **3.35 s/frame** — one to two orders of magnitude faster than single-image baselines — while reconstructed scenes stay physically stable under gravity in simulation.
 
 ## 🔧 Method
 
