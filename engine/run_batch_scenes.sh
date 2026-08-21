@@ -21,9 +21,3 @@ fi
 
 cd "${SCRIPT_DIR}"
 python batch_scene_pipeline.py --config "${CONFIG_PATH}" --scenes "${SCENE_SPEC}"
-# python batch_scene_pipeline_restart.py --config "${CONFIG_PATH}" --scenes "${SCENE_SPEC}"
-# python batch_scene_pipeline.py \
-#     --config config/batch_config_data_pose_test_legacy.json \
-#     --scenes 3 \
-#     --reuse-run-root @ENGINE_DIR@/temp_local/batch_run_20260130_013456 \
-#     --objects "building_02 ,building_03,building_04,mountain_01,pavement_02,sign_01"

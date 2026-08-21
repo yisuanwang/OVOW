@@ -152,11 +152,12 @@ class GenerationConfig:
 
     # --- RecGen(遮挡分支专用:is_occluded + OCCLUSION_BACKEND=recgen 时生效)---
     # 只出完整 mesh,pose/scale 走统一 RoMa+FoundationPose;跑在 opg env(依赖兼容)。
+    # 注：RecGen 上游 repo 未随包分发，需自行获取并设 recgen_repo。
     recgen_python: str = "@OPG_PY@"
     recgen_script: str = "@ENGINE_DIR@/tools/recgen_generate_glb.py"
     recgen_repo: str = "@OVOW_ROOT@/recgen"
     recgen_model: str = "recgen_base.multiview_stereo"
-    recgen_rot_x_deg: float = 0.0  # RecGen=TRELLIS 系 z-up,与 Hi3DGen 同约定(smoke 已目视验证);Pixal3D 才需 90
+    recgen_rot_x_deg: float = 0.0  # RecGen=TRELLIS 系 z-up,与 Hi3DGen 同约定;Pixal3D 才需 90
     recgen_torch_home: str = ""  # DINOv2 torch.hub 缓存;空=继承进程 TORCH_HOME
 
 
@@ -863,9 +864,8 @@ def run_object_generation(
     backend = (gen_cfg.model_type or "trellis2").lower()
     object_dir_str = str(object_dir)
 
-    # 遮挡分支:OCCLUSION_BACKEND=recgen 时 RecGen 只出完整 mesh(RGB-D 深度锚死可见几何),
-    # RecGen 自带 pose/scale 丢弃,后续照常走 recover_true_scale + FoundationPose。
-    # 未设置时维持原路(legacy 下 Amodal3R),作兜底/消融对比。
+    # 遮挡分支:OCCLUSION_BACKEND=recgen 时改用 RecGen 生成 mesh,pose/scale 仍走
+    # recover_true_scale + FoundationPose;未设置时维持默认后端。
     if is_occluded and os.environ.get("OCCLUSION_BACKEND", "").lower() == "recgen":
         if anchor_depth is None or anchor_intrinsics is None:
             raise ValueError("RecGen 遮挡分支需要 anchor_depth + anchor_intrinsics(锚帧对齐)")

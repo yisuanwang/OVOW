@@ -328,7 +328,7 @@ def update_scene_json_with_model(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="批量使用 Qwen3-VL 更新 data_pose/scenes 下各 scene.json 的 is_occluded 字段",
+        description="批量使用 Qwen3-VL 更新 --root-dir 下各 scene.json 的 is_occluded 字段",
     )
     parser.add_argument(
         "--scene-range",
@@ -336,7 +336,7 @@ def main() -> None:
         required=True,
         help='场景编号范围，例如 "1-1" 表示 scene_01，"1-4" 表示 scene_01 到 scene_04',
     )
-    # 默认 root 设为仓库根目录下的 data_pose/scenes
+    # 默认 root 为仓库根下的 data_pose/scenes；发布包未含此目录，请用 --root-dir 指定
     default_root = (
         Path(__file__).resolve().parents[2] / "data_pose" / "scenes"
     )

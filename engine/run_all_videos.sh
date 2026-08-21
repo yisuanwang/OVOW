@@ -8,12 +8,12 @@
 #   - OPG_ROMAV2_INPROC=1                              （RoMaV2 进程内常驻，
 #                                                        每进程载一次而非每物体）
 # 这是 A-池化的「按进程」版：拿到 GPU 并行吞吐 + 进程内模型常驻。
-# 注意：尚未做「跨视频只载一次」（phase 2 常驻 server/worker），故每个视频仍各
-# 自加载一次 opg 核心模型——但 RoMaV2 的每物体冷加载已消除。
+# 注意：本入口不使用常驻服务，故每个视频各自加载一次 opg 核心模型——但 RoMaV2 的
+# 每物体冷加载已消除。要跨视频只载一次，用 scripts/run_video_batch.sh。
 #
 # 用法：
-#   bash run_all_videos.sh                          # 跑 data_vedio 下全部 7 个视频，自动挑空闲 GPU
-#   bash run_all_videos.sh --videos input_eagle,v6  # 指定视频（逗号分隔，name 或 *.mp4）
+#   bash run_all_videos.sh                          # 跑 DATA_VIDEO 下全部视频，自动挑空闲 GPU
+#   bash run_all_videos.sh --videos NAME1,NAME2     # 指定视频（逗号分隔，name 或 *.mp4）
 #   bash run_all_videos.sh --gpus 6,7               # 指定 GPU 列表
 #   bash run_all_videos.sh --steps "1 2 3 4 6 7 8 10 17 18"   # 自定义步骤
 #   bash run_all_videos.sh --dry-run                # 只打印计划不执行

@@ -3,7 +3,7 @@
 # opg 重活(step6 静态重建 + step8 deform 位姿)与 sam3(step2)整批只载一次模型;
 # qwen(API)/Motion324(step4)仍逐视频(它们加载占比小)。
 #
-#   bash run_fullpipe_batch.sh --videos input_eagle,input_kitchen [--gpu 7] \
+#   bash run_fullpipe_batch.sh --videos NAME1,NAME2 [--gpu 0] \
 #        [--out DIR] [--steps "1 2 3 4 5 6 7 8 10 13 14 17 18"]
 #
 # deform 走 Motion324:step4 逐视频跑 Motion324(独立 env,逐视频载);
