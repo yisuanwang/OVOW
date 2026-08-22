@@ -35,7 +35,7 @@ for an entire batch.
 
 ```bash
 # 0) Clone
-git clone https://github.com/OneVideoOneWorld/OVOW.git && cd OVOW
+git clone https://github.com/SparcAI-Inc/OVOW.git && cd OVOW
 
 # 1) Create the 3 conda envs (installs torch + deps + compiles CUDA extensions;
 #    the slowest step, ~30-60 min)

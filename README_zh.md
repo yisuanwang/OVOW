@@ -31,7 +31,7 @@
 
 ```bash
 # 0) 取仓库
-git clone https://github.com/OneVideoOneWorld/OVOW.git && cd OVOW
+git clone https://github.com/SparcAI-Inc/OVOW.git && cd OVOW
 
 # 1) 建 3 个 conda 环境(自动装 torch + 依赖 + 编译 CUDA 扩展;最耗时的一步,约 30-60min)
 bash environment/create_envs.sh        # 结束时打印该填进 .env 的 3 个解释器路径
