@@ -122,9 +122,9 @@ bash scripts/run_batch.sh --in /path/inputs --gpus 0,1,2,3 --out ./outputs
 
 入口脚本把 step 编号作为末尾参数接收
 (`bash scripts/run_video.sh --name eagle --video x.mp4 1 2 3 4 5 6 7 8 10 13 14 17 18`)。
-不传 steps 时,`run_video.sh` 跑全链路,`run_image.sh` 跑单图子集。step 15/16/19 为可选、默认不跑,
-非默认的 `--recon-backbone` 选项与遮挡分支同样如此。这些路径需要本仓库**不随包分发**、
-由你自行获取的组件,其中数项许可比 OVOW 自身更严格——启用前请看 [THIRD_PARTY.md](THIRD_PARTY.md) 的「可选组件」一节。
+不传 steps 时,`run_video.sh` 跑全链路,`run_image.sh` 跑单图子集。step 15/16/19 为可选、默认不跑。
+其中 step 15 与 19 还需要本仓库**不随包分发**、由你自行获取的组件,且其中一个是「仅限学术用途」
+许可——启用前请看 [THIRD_PARTY.md](THIRD_PARTY.md) 的「可选组件」一节。
 
 | step | 内容 | env / 服务 |
 |---|---|---|

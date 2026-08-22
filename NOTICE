@@ -82,17 +82,11 @@ Each retains its own license. Review them before use/redistribution.
 Optional components (NOT bundled, NOT downloaded; fetched by the user)
 ----------------------------------------------------------------------
 
-Required only when a non-default option is explicitly enabled; the default
+Required only when an optional step is explicitly enabled; the default
 pipeline does not touch them. Enabling one subjects you to its own terms,
 and several are STRICTER than OVOW's non-commercial research scope.
 
-TencentARC/Pixal3D                    MIT
-TRI-ML/recgen                         Toyota Research Institute Non-Commercial
-                                      License (research/evaluation/personal use;
-                                      commercial use needs written permission)
 compphoto/IntrinsicHDR                custom ACADEMIC-USE-ONLY license
 black-forest-labs/FLUX.2-klein-9B     FLUX Non-Commercial License
-Lijiaxin0111/Open-d4rt                Apache-2.0 (an unofficial reimplementation
-                                      of D4RT, not endorsed by its authors)
 
-See THIRD_PARTY.md for how each is enabled and for their own dependencies.
+See THIRD_PARTY.md for how each is enabled.

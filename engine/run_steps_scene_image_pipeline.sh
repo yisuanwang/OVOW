@@ -123,7 +123,7 @@ Main options:
   --physics-contact 0|1
   --sam3-conf-thresh X
   --batch-config PATH
-  --recon-backbone config|legacy|trellis2|pixal3d
+  --recon-backbone config|legacy|trellis2
   --lock-static 0|1
   --lock-static-mode full|rot_only|off
   --step14-export-camera 0|1
@@ -256,8 +256,7 @@ normalize_recon_backbone() {
     ""|config|default|batch|batch_config) echo "config" ;;
     legacy|hi3dgen|amodal3r) echo "legacy" ;;
     trellis2|trellis.2|t2|viat2) echo "trellis2" ;;
-    pixal3d|pix3d|pixal) echo "pixal3d" ;;
-    *) echo "ERROR: invalid --recon-backbone '$raw' (use config|legacy|trellis2|pixal3d)" >&2; exit 1 ;;
+    *) echo "ERROR: invalid --recon-backbone '$raw' (use config|legacy|trellis2)" >&2; exit 1 ;;
   esac
 }
 

@@ -66,20 +66,15 @@ Motion324 为 CC BY-NC-SA,其修改版据"相同方式共享"仍以 CC BY-NC-SA 
 
 ## 可选组件(非默认链路;**不随包分发**,由用户自行获取)
 
-下列组件**不在本仓库内**,也不由 `download_ckpts.sh` 下载。它们只在显式启用对应的非默认
-选项时才需要;未获取时相关代码路径会直接报错退出,默认链路(`uplegacy`)完全不涉及。
-启用即受各自许可约束——注意其中数项**比 OVOW 自身的「非商业研究」更严格**。
+下列组件**不在本仓库内**,也不由 `download_ckpts.sh` 下载。它们只在显式启用对应的可选
+步骤时才需要;未获取时该步骤会直接报错退出,默认链路完全不涉及。
+启用即受各自许可约束——注意 IntrinsicHDR **比 OVOW 自身的「非商业研究」更严格**。
 
 | 组件 | 启用方式 | 上游 | 许可 |
 |---|---|---|---|
-| Pixal3D | `--recon-backbone pixal3d` | https://github.com/TencentARC/Pixal3D (SIGGRAPH 2026);权重 HF `TencentARC/Pixal3D` | **MIT** ✓核实 |
-| RecGen | `OCCLUSION_BACKEND=recgen`(遮挡分支) | https://github.com/TRI-ML/recgen (arXiv:2604.27106) | **Toyota Research Institute Non-Commercial License** ✓核实——仅限研究/评估/个人用途,商用需 TRI 书面许可(opensource@tri.global)。其自身另含 TRELLIS(MIT)、3D Gaussian Splatting(Inria 非商用)、PlenOctree(BSD-2)、FlexiCubes(Apache-2.0) |
 | IntrinsicHDR | step 15(生成 intrinsic HDR EXR) | https://github.com/compphoto/IntrinsicHDR (ECCV 2024) | **自定义「仅限学术用途」许可** ✓核实——© Sebastian Dille / Chris Careaga / Yağız Aksoy / Computational Photography Lab。原文:"This software is for academic use only",转发亦须限于学术用途。**比非商业更严格** |
 | FLUX.2 [klein] 9B | step 19(单参考图编辑) | Black Forest Labs;权重 HF `black-forest-labs/FLUX.2-klein-9B` | **FLUX Non-Commercial License** ✓核实——仅限非商业、非生产用途。(同系列 4B 权重为 Apache-2.0,但本项目引用的是 9B。)文本编码器为 Qwen3-8B(Apache-2.0) |
-| Open-d4rt | `--recon-backbone` 的 d4rt 适配(`engine/tools/opend4rt_adapter.py`) | https://github.com/Lijiaxin0111/Open-d4rt | **Apache-2.0** ✓核实。注意:这是 D4RT 的**非官方**复现实现,上游明示与原作者无关联、未获其背书 |
 
-Pixal3D 链路的配置还会引用它自己的模型依赖(DINOv3、MoGe-2、valeoai/NAF 等),
-这些同样由用户随 Pixal3D 一并获取,并各自适用其许可。
 
 ## 权重(均不入库,`download_ckpts.sh` 全自动下载)
 

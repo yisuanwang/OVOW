@@ -138,7 +138,7 @@ Options:
   --run-dir DIR        Override run dir for steps >= 7
   --backend NAME       Motion324 backend (default: ${MOTION324_BACKEND})
   --deform-backend NAME  Deform backend: motion324 (default: ${DEFORM_BACKEND})
-  --recon-backbone NAME  Static/rigid 3D backend for step 6: config|legacy|trellis2|pixal3d (default: ${RECON_BACKBONE})
+  --recon-backbone NAME  Static/rigid 3D backend for step 6: config|legacy|trellis2 (default: ${RECON_BACKBONE})
   --batch-config PATH  Batch config JSON for step 6/tracker settings (default: ${BATCH_CONFIG})
   --qwen-backend NAME  Qwen labels backend: api|local (default: ${QWEN_BACKEND})
   --qwen-api-model M   Qwen API model for step 1 (default: ${QWEN_API_MODEL})
@@ -240,7 +240,6 @@ Example:
   bash run_steps_scene_pipeline.sh --name demo1 --prune-labels sandbox 1.5 2
   bash run_steps_scene_pipeline.sh --name demo1 --merge-mask-labels robot,watering_can --merge-mask-category deform --merge-mask-output-label "robot with watering_can" 2.5 3 4
   bash run_steps_scene_pipeline.sh --name v9 1 2 3
-  CUDA_VISIBLE_DEVICES=0 bash run_steps_scene_pipeline.sh --name v9 --recon-backbone pixal3d 6
   CUDA_VISIBLE_DEVICES=1 bash @ENGINE_DIR@/run_steps_scene_pipeline.sh --name v15 --run-dir @OVOW_OUTPUTS@/video_pipeline_20260222_185124/v15 16
   bash run_steps_scene_pipeline.sh --video @OVOW_OUTPUTS@/video_pipeline_20260227_211917/indoor2/indoor2.mp4 --run-dir @OVOW_OUTPUTS@/video_pipeline_20260227_211917/indoor2 --rerun-objects nightstand_01 --flux 16
   CUDA_VISIBLE_DEVICES=2 bash @ENGINE_DIR@/run_steps_scene_pipeline.sh --video @DATA_VIDEO@/scene25/indoor2.mp4 --run-dir @OVOW_OUTPUTS@/video_pipeline_20260227_211917/indoor2 --flux-obj-name pillow_01 --flux-mode amodal 19
@@ -966,11 +965,8 @@ normalize_recon_backbone() {
     trellis2|trellis.2|t2|viat2)
       echo "trellis2"
       ;;
-    pixal3d|pix3d|pixal)
-      echo "pixal3d"
-      ;;
     *)
-      echo "ERROR: invalid --recon-backbone '$raw' (use config|legacy|trellis2|pixal3d)" >&2
+      echo "ERROR: invalid --recon-backbone '$raw' (use config|legacy|trellis2)" >&2
       exit 1
       ;;
   esac

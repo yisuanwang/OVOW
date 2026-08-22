@@ -53,8 +53,6 @@ from pipeline_core import (
     SessionState,
     convert_video_to_mp4,
     generate_3d,
-    generate_3d_via_pixal3d,
-    generate_3d_via_recgen,
     generate_3d_viaT2,
     generate_final_mask,
     get_seed,
@@ -84,23 +82,6 @@ class TrackerConfig:
     vo_points: int = 756
     processing_mode: str = "offline"
 
-    d4rt_root: str = "@OVOW_ROOT@/Open-d4rt-main"
-    d4rt_variant: str = "OpenD4RT_32CLIP_9Dataset_NoAUG"
-    d4rt_model_config: str = ""
-    d4rt_ckpt_path: str = ""
-    d4rt_repo_id: str = "Lijiaxin0111/OpenD4RT"
-    d4rt_auto_download: bool = True
-    d4rt_device: str = "auto"
-    d4rt_query_chunk_size: int = 1024
-    d4rt_depth_grid_size: int = 64
-    d4rt_max_track_queries: int = 2048
-    d4rt_camera_grid_size: int = 32
-    d4rt_max_camera_queries: int = 1024
-    d4rt_camera_margin_ratio: float = 0.02
-    d4rt_min_confidence: float = -1.0
-    d4rt_track_margin_ratio: float = 0.01
-    d4rt_depth_margin_ratio: float = 0.0
-    d4rt_debug: bool = True
 
 
 @dataclass
@@ -128,27 +109,7 @@ class GenerationConfig:
     trellis2_preprocess_image: bool = True
     trellis2_max_num_tokens: int = 49152
 
-    pixal3d_python: str = "@OPG_PY@"
-    pixal3d_script: str = "@ENGINE_DIR@/tools/pixal3d_generate_glb.py"
-    pixal3d_repo: str = "@OVOW_ROOT@/Pixal3D-master"
-    pixal3d_model_path: str = "@CKPTS@/public_ckpts/model/pix3d/TencentARC/Pixal3D"
-    pixal3d_torch_home: str = "@CKPTS@/public_ckpts/model/pix3d/torch"
-    pixal3d_hf_home: str = "@CKPTS@/public_ckpts/model/pix3d/hf_cache"
-    pixal3d_naf_repo: str = "@CKPTS@/public_ckpts/model/pix3d/torch/hub/valeoai_NAF_main"
-    pixal3d_dino_model_path: str = "@CKPTS@/extra/models/dinov3-vitl16-pretrain-lvd1689m"
-    pixal3d_moge_model_path: str = "@CKPTS@/extra/MoGe2/checkpoints/moge-2-vitl-normal/model.pt"
-    pixal3d_manual_fov: float = -1.0
-    pixal3d_resolution: int = 1024
-    pixal3d_decimation_target: int = 20000
-    pixal3d_texture_size: int = 1024
-    pixal3d_low_vram: bool = True
 
-    recgen_python: str = "@OPG_PY@"
-    recgen_script: str = "@ENGINE_DIR@/tools/recgen_generate_glb.py"
-    recgen_repo: str = "@OVOW_ROOT@/recgen"
-    recgen_model: str = "recgen_base.multiview_stereo"
-    recgen_rot_x_deg: float = 0.0
-    recgen_torch_home: str = ""
 
 
 
@@ -837,24 +798,6 @@ def run_object_generation(
     backend = (gen_cfg.model_type or "trellis2").lower()
     object_dir_str = str(object_dir)
 
-    if is_occluded and os.environ.get("OCCLUSION_BACKEND", "").lower() == "recgen":
-        if anchor_depth is None or anchor_intrinsics is None:
-            raise ValueError("RecGen 遮挡分支需要 anchor_depth + anchor_intrinsics(锚帧对齐)")
-        return generate_3d_via_recgen(
-            rgb_image,
-            final_mask,
-            str(anchor_depth),
-            anchor_intrinsics,
-            object_dir_str,
-            "obj",
-            seed=seed_val,
-            recgen_python=gen_cfg.recgen_python,
-            recgen_script=gen_cfg.recgen_script,
-            recgen_repo=gen_cfg.recgen_repo,
-            recgen_model=gen_cfg.recgen_model,
-            recgen_rot_x_deg=gen_cfg.recgen_rot_x_deg,
-            recgen_torch_home=gen_cfg.recgen_torch_home,
-        )
 
     if backend in {"trellis2", "t2", "viat2"}:
         ckpt_path = os.path.expandvars(os.path.expanduser(gen_cfg.trellis2_ckpt_path))
@@ -878,28 +821,6 @@ def run_object_generation(
             max_num_tokens=gen_cfg.trellis2_max_num_tokens,
         )
 
-    if backend in {"pixal3d", "pix3d", "pixal"}:
-        return generate_3d_via_pixal3d(
-            rgb_image,
-            final_mask,
-            object_dir_str,
-            "obj",
-            seed=seed_val,
-            pixal3d_python=gen_cfg.pixal3d_python,
-            pixal3d_script=gen_cfg.pixal3d_script,
-            pixal3d_repo=gen_cfg.pixal3d_repo,
-            pixal3d_model_path=gen_cfg.pixal3d_model_path,
-            pixal3d_torch_home=gen_cfg.pixal3d_torch_home,
-            pixal3d_hf_home=gen_cfg.pixal3d_hf_home,
-            pixal3d_naf_repo=gen_cfg.pixal3d_naf_repo,
-            pixal3d_dino_model_path=gen_cfg.pixal3d_dino_model_path,
-            pixal3d_moge_model_path=gen_cfg.pixal3d_moge_model_path,
-            pixal3d_manual_fov=gen_cfg.pixal3d_manual_fov,
-            pixal3d_resolution=gen_cfg.pixal3d_resolution,
-            pixal3d_decimation_target=gen_cfg.pixal3d_decimation_target,
-            pixal3d_texture_size=gen_cfg.pixal3d_texture_size,
-            pixal3d_low_vram=gen_cfg.pixal3d_low_vram,
-        )
 
     if backend not in {"legacy", "default", "generate_3d"}:
         raise ValueError(f"不支持的 generation.model_type: {gen_cfg.model_type}")
@@ -995,7 +916,7 @@ def process_object(
     anchor_mask = str(mask_sequence[anchor_idx])
 
     backend = (gen_cfg.model_type or "trellis2").lower()
-    use_full_frame_input = backend in {"trellis2", "t2", "viat2", "pixal3d", "pix3d", "pixal"}
+    use_full_frame_input = backend in {"trellis2", "t2", "viat2"}
 
     generation_source = "anchor_frame"
     generation_image_raw: Optional[str] = None

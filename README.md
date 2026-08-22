@@ -136,11 +136,10 @@ Outputs: videos under `<out>/ws/<name>_<timestamp>_<key>/`, single images under
 The entry scripts accept an explicit list of step numbers as trailing arguments
 (`bash scripts/run_video.sh --name eagle --video x.mp4 1 2 3 4 5 6 7 8 10 13 14 17 18`).
 With no steps given, `run_video.sh` runs the full chain and `run_image.sh` runs the
-image-only subset. Steps 15/16/19 are optional and off by default, as are the
-non-default `--recon-backbone` choices and the occlusion branch. Those paths need
-components this repository does not ship and you fetch yourself, several under terms
-stricter than OVOW's own — see the optional-components table in
-[THIRD_PARTY.md](THIRD_PARTY.md) before enabling one.
+image-only subset. Steps 15/16/19 are optional and off by default. Steps 15 and 19
+additionally need components this repository does not ship and you fetch yourself,
+one of them under academic-use-only terms — see the optional-components table in
+[THIRD_PARTY.md](THIRD_PARTY.md) before enabling them.
 
 | step | What it does | env / service |
 |---|---|---|
