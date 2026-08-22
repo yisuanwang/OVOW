@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# OVOW — 单图 → 3D 场景
-#   bash scripts/run_image.sh --image /path/x.png [--name NAME] [--out DIR] [steps...]
-#   bash scripts/run_image.sh --scene-dir /path/scene [--out DIR] [steps...]   # 已有 scene 目录时
-# --image 会在输出根下物化一个单图 scene 目录再交给引擎(引擎只认 --scene-dir)。
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/../configs/paths.sh"
@@ -29,8 +25,6 @@ elif [[ -n "$NAME" ]]; then
   ARGS=(--name "$NAME" "${ARGS[@]}")
 fi
 
-# .env 里设 QWEN_BACKEND=local 可离线跑 step1(无 DashScope 账号时);
-# 命令行显式传 --qwen-backend 时以命令行为准(后传的参数覆盖先传的)。
 QWEN_ARGS=()
 [[ -n "${QWEN_BACKEND:-}" ]] && QWEN_ARGS=(--qwen-backend "$QWEN_BACKEND")
 DASHSCOPE_API_KEY="$(ovow_api_key)" \

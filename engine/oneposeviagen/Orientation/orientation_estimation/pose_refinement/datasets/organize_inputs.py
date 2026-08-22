@@ -2,12 +2,12 @@ import os
 import shutil
 from PIL import Image
 
-rgb_dir = "/data2/yclu/unidepth/inputs/gso_30"
-depth_dir = "/data2/yclu/unidepth/outputs/gso_30/depth"
-mesh_dir = "/data0/yclu/wonder3d/evaluation/GT/gso"
-cam_K_dir = "/data2/yclu/unidepth/outputs/gso_30/cam_K"
+rgb_dir = "/path/to/unidepth/inputs/gso_30"
+depth_dir = "/path/to/unidepth/outputs/gso_30/depth"
+mesh_dir = "/path/to/wonder3d/evaluation/GT/gso"
+cam_K_dir = "/path/to/unidepth/outputs/gso_30/cam_K"
 
-target_root_dir = "/data2/yclu/foundationpose/inputs/gso_30"
+target_root_dir = "/path/to/foundationpose/inputs/gso_30"
 if os.path.exists(target_root_dir):
     shutil.rmtree(target_root_dir)
 os.makedirs(target_root_dir, exist_ok=True)

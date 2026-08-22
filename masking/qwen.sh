@@ -7,10 +7,6 @@ RECON_ROOT=$(cd "$GSAM_ROOT/.." && pwd)
 DATA_ROOT="${DATA_ROOT:-$RECON_ROOT/data_pose/scenes}"
 MODEL_DIR="${QWEN_MODEL_DIR:-@CKPTS@/public_ckpts/model/Qwen3-VL-32B-Instruct}"
 
-# python "$SCRIPT_DIR/qwen_build_scene_json.py" \
-#     --scene-range 24 \
-#     --root-dir "$DATA_ROOT" \
-#     --model "$MODEL_DIR"
 python "$SCRIPT_DIR/qwen_labels.py" \
     --scene-range 24 \
     --root-dir "$DATA_ROOT" \

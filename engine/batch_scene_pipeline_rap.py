@@ -72,9 +72,6 @@ from pipeline_core import (
 from oneposeviagen.scripts.render_normals import render_high_model_to_normal_video  # type: ignore
 
 
-# ---------------------------------------------------------------------------
-# 数据结构
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -112,16 +109,14 @@ class GenerationConfig:
     export_scene_point_cloud: bool = True
     object_mesh_samples: int = 15000
 
-    # 3D 生成后端选择：默认 TRELLIS.2（generate_3d_viaT2），可切换为 legacy(generate_3d)
     model_type: str = "trellis2"
 
-    # --- TRELLIS.2 ---
     trellis2_ckpt_path: str = "checkpoints/OnePoseViaGen/TRELLIS.2-4B"
     trellis2_pipeline_type: str = "1024"
     trellis2_preview_resolution: int = 1024
     trellis2_preview_frames: int = 120
-    trellis2_preview_mode: str = "shaded"  # shaded | pbr_grid | off
-    trellis2_envmap_path: str = ""  # 为空则使用 pipeline_core 内置默认 forest.exr
+    trellis2_preview_mode: str = "shaded"
+    trellis2_envmap_path: str = ""
     trellis2_simplify_target: int = 1000000
     trellis2_preprocess_image: bool = True
     trellis2_max_num_tokens: int = 49152
@@ -138,22 +133,17 @@ class ScaleConfig:
     mode: str = "legacy"
     anchor_frame: int = 0
 
-    # --- Orientation (DINO) ---
-    dino_topk: int = 0  # 0 => 全候选（更贴近 Orientation）
+    dino_topk: int = 0
     dino_batch_size: int = 16
     dino_model_name: str = "dinov2_vitl14_reg"
     crop_ratio: float = 1.8
     render_size: int = 160
     est_refine_iter: int = 5
 
-    # DINO hub repo 根目录（应包含 pose_selection/facebookresearch_dinov2_main/hubconf.py）
-    # 为空时使用 OnePoseviaGen/oneposeviagen/Orientation/ckpt
     dino_ckpt_root: str = ""
 
-    # pose 阶段是否对输入 RGB/Depth 做 mask（None 表示：新模式默认 True，legacy 默认 False）
     pose_mask_inputs: Optional[bool] = None
 
-    # 可微渲染 scale 精修（仅 match_lbgfs 使用）
     refine_scale_render: bool = False
     refine_iters: int = 30
     refine_lr: float = 1e-2
@@ -162,7 +152,6 @@ class ScaleConfig:
     refine_bounds_min: float = 1e-4
     refine_bounds_max: float = 100.0
 
-    # match-lbgfs 超参
     match_min_correspondences: int = 30
     match_threshold: float = 0.01
     keypoint_threshold: float = 0.001
@@ -370,9 +359,6 @@ COLOR_PALETTE = np.array(
 )
 
 
-# ---------------------------------------------------------------------------
-# 配置与输入解析
-# ---------------------------------------------------------------------------
 
 
 def parse_args() -> argparse.Namespace:
@@ -488,7 +474,6 @@ def load_batch_config(path: Path) -> BatchConfig:
     generation_cfg = GenerationConfig(**data.get("generation", {}))
     rap_cfg = RAPConfig(**data.get("rap", {}))
     scale_raw = data.get("scale", {})
-    # 兼容旧字段命名
     def _rn(d, old, new):
         if old in d and new not in d:
             d[new] = d.pop(old)
@@ -563,9 +548,6 @@ def load_scene_definition(cfg: BatchConfig, index: int) -> SceneDefinition:
     return SceneDefinition(index=index, scene_dir=scene_dir, image_path=image_path, objects=objects)
 
 
-# ---------------------------------------------------------------------------
-# 核心流程
-# ---------------------------------------------------------------------------
 
 
 def convert_image_to_video(image_path: Path, video_cfg: ImageToVideoConfig) -> Tuple[Path, Path]:
@@ -897,14 +879,12 @@ def _fill_missing_poses(poses: List[Optional[np.ndarray]]) -> List[np.ndarray]:
     if first is None:
         eye = np.eye(4, dtype=np.float32)
         return [eye for _ in poses]
-    # forward fill
     last = first
     for i, p in enumerate(poses):
         if p is None:
             poses[i] = last
         else:
             last = p
-    # backward fill for leading None
     last = None
     for i in range(len(poses) - 1, -1, -1):
         if poses[i] is None and last is not None:
@@ -1503,9 +1483,6 @@ def process_scene_rerun(
     )
 
 
-# ---------------------------------------------------------------------------
-# 程序入口
-# ---------------------------------------------------------------------------
 
 
 def main() -> None:

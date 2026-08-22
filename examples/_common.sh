@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# OVOW examples — 公共预检与产物校验(被 smoke_test.sh / smoke_test_video.sh source)。
-# 预检:提前给出可读的失败原因,而不是跑到一半才挂。
-# 校验:跑完断言关键产物存在且非空 —— "跑通"必须是可验证的,不能只看退出码。
 
-# ovow_preflight <need_motion:0|1>
-# 检查 step1 的 Qwen 后端、blender、各 conda 解释器与权重。缺什么就逐条打印,返回 1。
 ovow_preflight() {
   local need_motion="${1:-0}" fail=0 v
 
@@ -45,9 +40,6 @@ ovow_preflight() {
   return "$fail"
 }
 
-# ovow_verify_artifacts <out_dir> <ext: png|mp4>
-# 在 out_dir 下查找本次链路的三个关键产物(最终 GLB + 白模/贴图对比渲染),
-# 断言存在且非空。找到即打印路径与大小。
 ovow_verify_artifacts() {
   local out="$1" ext="$2" missing=0 name found sz
   local names=(

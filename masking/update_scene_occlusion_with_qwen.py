@@ -108,7 +108,6 @@ def ensure_scene_json(scene_dir: Path) -> bool:
     scene_json_path = scene_dir / "scene.json"
 
     if not scene_json_path.is_file():
-        # 自动创建
         img_name = find_single_image_file(scene_dir)
         if img_name is None:
             print(f"[ERROR] 无法为 {scene_dir} 自动创建 scene.json（找不到唯一图片）")
@@ -119,7 +118,6 @@ def ensure_scene_json(scene_dir: Path) -> bool:
         print(f"[OK] 已自动创建 scene.json: {scene_json_path}，image={img_name}")
         return True
 
-    # 若已存在，则检查 image 字段是否指向存在的图片
     with scene_json_path.open("r", encoding="utf-8") as f:
         data = json.load(f)
 
@@ -151,7 +149,6 @@ def compute_bbox_from_mask(mask_img: Image.Image) -> Optional[Tuple[int, int, in
     """从 mask 图像中计算非零区域的包围盒 (x_min, y_min, x_max, y_max)。"""
     arr = np.array(mask_img)
     if arr.ndim == 3:
-        # 若为三通道，取任意一通道作为 mask
         arr = arr[..., 0]
     ys, xs = np.nonzero(arr)
     if len(xs) == 0 or len(ys) == 0:
@@ -206,7 +203,6 @@ def infer_occlusion_for_object(
         return None
 
     x_min, y_min, x_max, y_max = bbox
-    # +1 是因为 crop 的右下角坐标是开区间
     cropped = full_image.crop((x_min, y_min, x_max + 1, y_max + 1))
 
     messages = build_single_object_messages(cropped, object_name)
@@ -245,7 +241,6 @@ def infer_occlusion_for_object(
         print(f"[WARN] 未能解析 JSON，跳过该物体: {object_name}, mask={mask_path.name}")
         return None
 
-    # 支持 {"is_occluded": bool} 或 {"occluded": bool}
     val = None
     if isinstance(parsed, dict):
         if "is_occluded" in parsed:
@@ -336,7 +331,6 @@ def main() -> None:
         required=True,
         help='场景编号范围，例如 "1-1" 表示 scene_01，"1-4" 表示 scene_01 到 scene_04',
     )
-    # 默认 root 为仓库根下的 data_pose/scenes；发布包未含此目录，请用 --root-dir 指定
     default_root = (
         Path(__file__).resolve().parents[2] / "data_pose" / "scenes"
     )
@@ -389,7 +383,6 @@ def main() -> None:
             print(f"[WARN] scene 目录不存在，跳过: {scene_dir}")
             continue
 
-        # 确保每个 scene 目录下都有合法的 scene.json，并且 image 指向真实存在的场景图片
         if not ensure_scene_json(scene_dir):
             print(f"[WARN] 无法为 {scene_dir} 准备有效的 scene.json，跳过该 scene")
             continue

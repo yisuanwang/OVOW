@@ -41,8 +41,6 @@ def _configure_env(args: argparse.Namespace) -> None:
     os.environ["DINO_MODEL_PATH"] = str(args.dino_model_path.expanduser().resolve())
     os.environ["MOGE_MODEL_PATH"] = str(args.moge_model_path.expanduser().resolve())
 
-    # The default shell proxy on this machine breaks Hugging Face TLS. The intended
-    # path here is local checkpoints, so keep this subprocess off that proxy.
     for name in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
         os.environ.pop(name, None)
 

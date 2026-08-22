@@ -1,39 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Usage:
-#   pipe.sh /path/to/video.mp4
-#
-# Optional env overrides:
-#   NAME=V2
-#   OUTPUT_ROOT=@OVOW_OUTPUTS@
-#   CUDA_VISIBLE_DEVICES=0
-#   LABELS="car,table,..."   # skip Qwen label discovery
-#   LOCK_STATIC=1            # 1=lock static poses, 0=keep per-frame poses
-#   RENDER_BG=black          # black|rgb
-#   FPS=10
-#   EXPORT_BLENDER_GLB=1     # 1=export aligned animated GLB with plane
-#   EXPORT_PHYSICS_GLB=1     # 1=export physics-projected GLB (Y-up, XY plane in Blender)
-#   RUN_MOTION324=1          # 1=run Motion324 for deform objects
-#   MOTION324_BACKEND=hunyuan
-#   MOTION324_INPUT_ROOT=@OVOW_OUTPUTS@/motion324_inputs
-#   MOTION324_OUTPUT_ROOT=@OVOW_OUTPUTS@/motion324_outputs
-#   MOTION324_ROOT=@MOTION324_DIR@
-#   MOTION324_PY=@MOTION_PY@
-#   BLENDER_BIN=@BLENDER_BIN@
-#   BLENDER_LIB=@BLENDER_LIB@
-#   DEFORM_POSE_MODE=single_track
-#   DEFORM_FRAME_STEP=1
-#   DEFORM_MASK_STRIDE=3
-#   DEFORM_RENDER_VIDEO=1
-#   EXPORT_SCENE_MESH_FRAMES=1
-#   PLANE_NUM=5              # number of candidate planes
-#   PLANE_BOTTOM=0.03        # bottom percent for mesh-plane selection
-#   PHYSICS_BOTTOM=0.10      # bottom percent for physics projection
-#   PHYSICS_ITERS=2          # projection iterations per frame
-#   PHYSICS_MAX_DROP=1.0     # max downward projection distance
-#   PHYSICS_ALLOW_DOWN=1     # 1=allow downward settle
-#   PHYSICS_CONTACT=1        # 1=enable object-object contact
 
 VIDEO="${1:?Usage: $0 /path/to/video.mp4}"
 NAME="${NAME:-$(basename "$VIDEO")}"

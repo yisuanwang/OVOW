@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# OVOW dev — 生成【可分发的干净引擎快照】:从现有 dist 快照删除
-# 不进入公开发布的子项目 + 编译/缓存产物,然后重打包。
-# 删除清单来源:configs/restricted_components.tsv。
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MANIFEST="$HERE/configs/restricted_components.tsv"
-# 输入=未清理的"全量源包"(含不进入公开发布的组件);输出=待审计的干净包。
 SRC_TAR="${1:-$HERE/dist/ovow-engine.source-do-not-publish.tar.gz}"
 OUT_TAR="${2:-$HERE/dist/ovow-engine.tar.gz}"
-TOP="ovow-engine"   # 快照顶层目录名(setup 用 --strip-components=1 剥掉)
+TOP="ovow-engine"
 
 [[ -f "$SRC_TAR" ]]  || { echo "缺源快照: $SRC_TAR" >&2; exit 1; }
 [[ -f "$MANIFEST" ]] || { echo "缺清单: $MANIFEST" >&2; exit 1; }
@@ -21,7 +17,6 @@ before=$(du -sh "$eng" | cut -f1)
 
 echo "[2/6] 按发布排除清单删除子项目"
 del=0
-# 路径长度降序:先处理嵌套深的(父目录删了子目录自然没了)
 while IFS=$'\t' read -r rel lic action reason; do
   [[ -z "$rel" || "$rel" == \#* ]] && continue
   [[ "$action" == "delete" ]] || continue

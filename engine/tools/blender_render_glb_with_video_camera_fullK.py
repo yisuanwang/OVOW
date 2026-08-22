@@ -265,7 +265,6 @@ def _attach_camera_headlight(
     light_obj = bpy.data.objects.new(name="CameraHeadlight", object_data=light_data)
     scene.collection.objects.link(light_obj)
     light_obj.parent = cam_obj
-    # Keep local transform identity so light tracks camera pose.
     light_obj.location = (0.0, 0.0, 0.0)
     light_obj.rotation_euler = (0.0, 0.0, 0.0)
     return light_obj
@@ -362,7 +361,6 @@ def _apply_white_matte(scene: bpy.types.Scene, emission_strength: float) -> None
             for i in range(len(obj.data.materials)):
                 obj.data.materials[i] = mat
 
-    # Keep the background pure black for easy thresholding/compositing.
     world = scene.world
     if world is None:
         world = bpy.data.worlds.new("World")
@@ -430,7 +428,6 @@ def _apply_intrinsics_to_camera(
     width: int,
     height: int,
 ) -> None:
-    # OpenCV intrinsics -> Blender camera parameters.
     fx = float(K[0, 0])
     fy = float(K[1, 1])
     cx = float(K[0, 2])
@@ -451,7 +448,6 @@ def _world_conv_matrix(name: str) -> np.ndarray:
     if name == "identity":
         return np.eye(4, dtype=np.float32)
     if name == "rx90":
-        # +90 deg around X: (x, y, z)_cv -> (x, -z, y)
         return np.array(
             [
                 [1.0, 0.0, 0.0, 0.0],
@@ -461,7 +457,6 @@ def _world_conv_matrix(name: str) -> np.ndarray:
             ],
             dtype=np.float32,
         )
-    # -90 deg around X: (x, y, z)_cv -> (x, z, -y)
     return np.array(
         [
             [1.0, 0.0, 0.0, 0.0],
@@ -479,10 +474,8 @@ def _camera_axis_matrix(name: str) -> np.ndarray:
     if name == "flip_xy":
         return np.diag([-1.0, -1.0, 1.0, 1.0]).astype(np.float32)
     if name == "standard":
-        # Blender camera (x right, y up, -z forward) -> OpenCV camera (x right, y down, z forward)
         return np.diag([1.0, -1.0, -1.0, 1.0]).astype(np.float32)
     if name == "yz_swap":
-        # Candidate from empirical alignment on merged GLB.
         return np.array(
             [
                 [1.0, 0.0, 0.0, 0.0],
@@ -533,7 +526,6 @@ def _import_camera_from_reference_glb(ref_glb: Path, preferred_name: str) -> bpy
     if chosen is None:
         chosen = cams[0]
 
-    # Keep only reference camera renderable; hide all other imported helper meshes/nodes.
     for obj in added:
         if obj is chosen:
             continue
@@ -547,7 +539,6 @@ def _build_world_y_flip_transform(world_seq: List[np.ndarray]) -> np.ndarray:
     if not world_seq:
         return np.eye(4, dtype=np.float32)
     x0 = float(np.mean([m[0, 3] for m in world_seq]))
-    # 180deg yaw around Z with pivot (x0, 0, 0): keeps X nearly unchanged while flipping Y side.
     T = np.array(
         [
             [-1.0, 0.0, 0.0, 2.0 * x0],
@@ -605,7 +596,6 @@ def _pick_pose_file(obj_dir: Path, preferred_name: str, category: str) -> Option
     pose_dir = obj_dir / "pose_result"
     candidates: List[Path] = []
     if category == "static":
-        # Match export_scene_glb_anim static branch when use-locked-static is enabled.
         candidates.extend([pose_dir / "poses_locked.json", pose_dir / "poses.json"])
         if preferred_name:
             candidates.append(pose_dir / preferred_name)
@@ -628,7 +618,6 @@ def _find_blender_object(name: str) -> Optional[bpy.types.Object]:
     obj = bpy.data.objects.get(name)
     if obj is not None:
         return obj
-    # Blender may suffix duplicate names with ".001", etc.
     for o in bpy.data.objects:
         if o.name.split(".", 1)[0] == name:
             return o
@@ -654,7 +643,6 @@ def _compute_scene_center_world() -> Optional[np.ndarray]:
         if obj.name.startswith("table_plane"):
             continue
         has = True
-        # bbox corners in local coords -> world coords
         for c in obj.bound_box:
             pw = obj.matrix_world @ Vector((c[0], c[1], c[2]))
             p = np.asarray([pw.x, pw.y, pw.z], dtype=np.float32)
@@ -751,7 +739,6 @@ def _solve_global_world_map_from_objects(
 
     scene_center = _compute_scene_center_world()
     if scene_center is None:
-        # Fallback to robust median when scene bbox is unavailable.
         mats = np.stack([m for _, m in candidates], axis=0)
         C = np.median(mats, axis=0).astype(np.float32)
         C[:3, :3] = _rotation_projection(C[:3, :3])
@@ -794,7 +781,7 @@ def main() -> None:
         raise FileNotFoundError(result_npz)
 
     data = np.load(result_npz)
-    extrinsics = np.asarray(data["extrinsics"], dtype=np.float32)  # world->camera (OpenCV)
+    extrinsics = np.asarray(data["extrinsics"], dtype=np.float32)
     intrinsics = np.asarray(data["intrinsics"], dtype=np.float32)
     if extrinsics.ndim != 3 or extrinsics.shape[1:] != (4, 4):
         raise ValueError(f"Invalid extrinsics shape: {extrinsics.shape}")
@@ -894,7 +881,6 @@ def main() -> None:
             )
             print("[Info] Using auto-calibrated global world map.")
         else:
-            # Legacy path: assumes imported GLB world equals exporter cv_to_gltf/world_conv basis.
             global_world_map = cv_to_gltf @ world_conv
 
         world_seq: List[np.ndarray] = []

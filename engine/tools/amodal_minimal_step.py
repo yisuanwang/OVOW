@@ -48,14 +48,14 @@ class CropParams:
 @dataclass(frozen=True)
 class InpaintParams:
     radius: float = 3.0
-    method: str = "telea"  # telea | ns
+    method: str = "telea"
 
 
 @dataclass(frozen=True)
 class Sd2InpaintParams:
     model: str = "stabilityai/stable-diffusion-2-inpainting"
     device: str = "cuda"
-    dtype: str = "fp16"  # fp16 | fp32
+    dtype: str = "fp16"
     steps: int = 25
     guidance_scale: float = 7.5
     strength: Optional[float] = None
@@ -93,7 +93,6 @@ def _compute_square_crop_bbox(mask: np.ndarray, padding_scale: float) -> Tuple[i
     """
     ys, xs = np.nonzero(mask)
     if len(xs) == 0 or len(ys) == 0:
-        # fallback: whole image
         h, w = mask.shape[:2]
         return (0, 0, w, h)
 
@@ -167,14 +166,12 @@ def compute_occluder_mask_from_depth(
     object_depths = depth_u16[object_mask]
     thresh = float(np.percentile(object_depths, float(params.depth_percentile)))
 
-    # Candidate occluder: closer-than-object pixels inside bbox (excluding object mask).
     candidate = (depth_u16 > 0) & (depth_u16 < thresh) & (~object_mask)
 
     x, y, w, h = cv2.boundingRect(object_mask.astype(np.uint8))
     candidate_bbox = np.zeros_like(candidate, dtype=np.uint8)
     candidate_bbox[y : y + h, x : x + w] = (candidate[y : y + h, x : x + w]).astype(np.uint8) * 255
 
-    # Optional: restrict to a band around the object boundary to suppress background/table false positives.
     if int(params.band_dilate_iters) > 0:
         kernel = np.ones((3, 3), np.uint8)
         dil = cv2.dilate(object_mask.astype(np.uint8) * 255, kernel, iterations=int(params.band_dilate_iters))
@@ -248,7 +245,6 @@ def inpaint_occluder_sd2(
     )
     pipe = pipe.to(params.device)
 
-    # Memory tweaks (best-effort).
     if hasattr(pipe, "enable_attention_slicing"):
         pipe.enable_attention_slicing()
     if hasattr(pipe, "enable_xformers_memory_efficient_attention"):
@@ -302,7 +298,6 @@ def _resolve_object_visible_mask(object_dir: Path, frame: int) -> Path:
     mask_path = object_dir / "masks" / f"{frame:06d}.png"
     if mask_path.exists():
         return mask_path
-    # Fallback: derive visible mask from final_mask if available (188=object)
     final_mask_path = object_dir / "final_mask.png"
     if final_mask_path.exists():
         return final_mask_path
@@ -311,13 +306,11 @@ def _resolve_object_visible_mask(object_dir: Path, frame: int) -> Path:
 
 def _load_visible_mask_u8(mask_path: Path) -> np.ndarray:
     m = _read_mask(mask_path)
-    # If it's a final_mask.png (188/255/0), treat 188 as object.
     unique = np.unique(m)
     if len(unique) <= 4 and 188 in unique:
         out = np.zeros_like(m, dtype=np.uint8)
         out[m == 188] = 255
         return out
-    # Otherwise assume standard binary mask (0/255).
     return (m > 0).astype(np.uint8) * 255
 
 
@@ -349,7 +342,6 @@ def process_one_object(
             visible_mask_u8, (rgb_bgr.shape[1], rgb_bgr.shape[0]), interpolation=cv2.INTER_NEAREST
         )
     if depth_u16.shape[:2] != rgb_bgr.shape[:2]:
-        # depth is expected to be aligned with session rgb; keep consistent by resizing depth to rgb.
         depth_u16 = cv2.resize(depth_u16, (rgb_bgr.shape[1], rgb_bgr.shape[0]), interpolation=cv2.INTER_NEAREST)
 
     occluder_mask_u8 = compute_occluder_mask_from_depth(depth_u16, visible_mask_u8, occ_params)
@@ -365,7 +357,6 @@ def process_one_object(
     )
     union_crop = np.maximum(vis_crop, occ_crop)
 
-    # Input "occluded"/incomplete view (keep union area, whiten outside).
     input_img = _whiten_background(rgb_crop, union_crop)
     if backend == "opencv":
         completed_rgb = inpaint_occluder(input_img, occ_crop, inpaint_params)
@@ -384,7 +375,6 @@ def process_one_object(
     output_path = out_dir / "output_completed.png"
     Image.fromarray(input_img).save(input_path)
     Image.fromarray(output_img).save(output_path)
-    # Helpful for downstream 3D: an RGBA with union alpha (visible+filled region).
     rgba = np.dstack([output_img, (union_crop > 0).astype(np.uint8) * 255])
     Image.fromarray(rgba).convert("RGBA").save(out_dir / "output_completed_rgba.png")
 
@@ -426,20 +416,16 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--backend", type=str, default="opencv", choices=["opencv", "sd2"], help="Inpainting backend.")
     p.add_argument("--no-debug", action="store_true", help="Do not save debug masks/meta.json")
 
-    # Occluder params
     p.add_argument("--depth-percentile", type=float, default=90.0)
     p.add_argument("--area-threshold", type=int, default=100)
     p.add_argument("--band-dilate-iters", type=int, default=8)
 
-    # Crop params
     p.add_argument("--out-size", type=int, default=518)
     p.add_argument("--padding-scale", type=float, default=1.2)
 
-    # Inpaint params
     p.add_argument("--inpaint-radius", type=float, default=3.0)
     p.add_argument("--inpaint-method", type=str, default="telea", choices=["telea", "ns"])
 
-    # SD2 params (backend=sd2)
     p.add_argument("--sd2-model", type=str, default="stabilityai/stable-diffusion-2-inpainting")
     p.add_argument("--sd2-device", type=str, default="cuda")
     p.add_argument("--sd2-dtype", type=str, default="fp16", choices=["fp16", "fp32"])

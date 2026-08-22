@@ -53,7 +53,7 @@ def load_image_for_models(image_path: Path, mode: str = "crop"):
         else:
             new_height = target_size
             new_width = round(width * (new_height / height) / 14) * 14
-    else:  # crop 模式
+    else:
         new_width = target_size
         new_height = round(height * (new_width / width) / 14) * 14
 
@@ -218,7 +218,6 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    # 解析场景列表
     scene_dirs: List[Path] = []
     if args.scene_dir:
         scene_dirs = [args.scene_dir.resolve()]
@@ -228,7 +227,6 @@ def main() -> None:
     if not scene_dirs:
         raise ValueError("必须提供 --scene-dir 或 --scene-range")
 
-    # 预加载模型
     device = "cuda" if torch.cuda.is_available() else "cpu"
     gdino = load_model(
         model_config_path=str(args.gdino_config),
@@ -285,7 +283,6 @@ def main() -> None:
         new_objects: List[dict] = []
 
         if args.per_object:
-            # 逐物体模式：同一 label 输出多个实例
             for idx, obj in enumerate(objects):
                 prompt = obj.get("prompt") or obj.get("name")
                 if not prompt:
@@ -310,7 +307,6 @@ def main() -> None:
                     print(f"[WARN] GroundingDINO 未检测到：{prompt}")
                     continue
 
-                # 额外阈值过滤
                 keep = confidences >= args.box_threshold
                 if keep.numel() != 0:
                     boxes = boxes[keep]
@@ -327,7 +323,6 @@ def main() -> None:
                     .numpy()
                 )
 
-                # 按置信度降序排序，输出多个实例
                 order = torch.argsort(confidences, descending=True).cpu().numpy()
                 boxes_xyxy = boxes_xyxy[order]
 
@@ -363,7 +358,6 @@ def main() -> None:
                     print(f"[OK] {prompt} -> {mask_rel}")
 
         else:
-            # 一次性 caption 模式（保留原逻辑）
             caption, clauses = build_joint_caption(objects)
             if not caption.strip():
                 print(f"[WARN] 无有效 prompt，跳过 {scene_dir}")

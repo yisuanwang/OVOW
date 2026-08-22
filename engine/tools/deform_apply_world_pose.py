@@ -32,7 +32,6 @@ def parse_args() -> argparse.Namespace:
 
 def _parse_frame_id(path: Path) -> int | None:
     stem = path.stem
-    # Typical names: frame_000123, frame_000123_world
     for part in reversed(stem.split("_")):
         if part.isdigit():
             return int(part)
@@ -64,7 +63,6 @@ def _nearest_key(target: int, keys: List[int]) -> int:
 
 
 def _mesh_from_path(path: Path) -> trimesh.Trimesh:
-    # Keep original topology ordering to avoid per-frame vertex-count drift.
     mesh = trimesh.load(str(path), force="mesh", process=False, maintain_order=True)
     if isinstance(mesh, trimesh.Scene):
         geos = [g for g in mesh.geometry.values() if isinstance(g, trimesh.Trimesh)]

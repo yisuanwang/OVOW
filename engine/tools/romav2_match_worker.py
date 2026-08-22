@@ -61,7 +61,7 @@ def main():
             kpts_a = kpts_a[keep].cpu().numpy().astype(np.float32)
             kpts_b = kpts_b[keep].cpu().numpy().astype(np.float32)
             conf = conf[keep].cpu().numpy().astype(np.float32)
-        except Exception as exc:  # degenerate pair: report empty, keep going
+        except Exception as exc:
             print(f"[romav2-worker] view {i} failed: {exc}", file=sys.stderr)
             kpts_a = np.zeros((0, 2), np.float32)
             kpts_b = np.zeros((0, 2), np.float32)

@@ -152,8 +152,8 @@ def find_similarity_mse(image_path1: str, image_path2: str, extractor , idx, num
     descriptors2 = extractor.extract_descriptors(image2_batch.to(device), layer, facet, bin)
     num_patches2, load_size2 = extractor.num_patches, extractor.load_size
     
-    # np.save("/home/jxhuang/others/dino-vit-features-main/test/feature_map_ref_5994.npz", descriptors1.squeeze().cpu().numpy().reshape((num_patches1[0], num_patches1[1], 6528)))
-    # np.save("/home/jxhuang/others/dino-vit-features-main/test/feature_map_cad_5994.npz", descriptors2.squeeze().cpu().numpy().reshape((num_patches2[0], num_patches2[1], 6528)))
+    # np.save("/path/to/others/dino-vit-features-main/test/feature_map_ref_5994.npz", descriptors1.squeeze().cpu().numpy().reshape((num_patches1[0], num_patches1[1], 6528)))
+    # np.save("/path/to/others/dino-vit-features-main/test/feature_map_cad_5994.npz", descriptors2.squeeze().cpu().numpy().reshape((num_patches2[0], num_patches2[1], 6528)))
 
     # extracting saliency maps for each image
     saliency_map1 = extractor.extract_saliency_maps(image1_batch.to(device))[0]

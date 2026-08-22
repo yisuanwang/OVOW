@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# OVOW 冒烟测试(视频):对随包的 examples/videos/ 素材跑完整 4D 链路
-#   1 2 3 4 5 6 7 8 10 13 14 17 18 —— 含 deform(step4 需要 motion 环境 + Motion324 权重)。
-# 这是完整链路的端到端验证,约 19-22min;只想快速确认安装可用请先跑 examples/smoke_test.sh。
-#
-# 用法: bash examples/smoke_test_video.sh [视频路径]
-#       不传则用 examples/videos/instance_000008.mp4(768x768 / 108 帧 / 4.5s,最省时)。
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$HERE/configs/paths.sh"

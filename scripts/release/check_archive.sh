@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Audit a source tar.gz before it is uploaded.
 set -euo pipefail
 
 ARCHIVE="${1:-}"

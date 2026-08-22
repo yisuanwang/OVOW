@@ -67,9 +67,6 @@ from oneposeviagen.scripts.estimate_poses import estimate_poses  # type: ignore
 from oneposeviagen.scripts.render_normals import render_high_model_to_normal_video  # type: ignore
 
 
-# ---------------------------------------------------------------------------
-# 数据结构
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -87,7 +84,6 @@ class TrackerConfig:
     vo_points: int = 756
     processing_mode: str = "offline"
 
-    # OpenD4RT backend knobs (used when processing_mode == "d4rt").
     d4rt_root: str = "@OVOW_ROOT@/Open-d4rt-main"
     d4rt_variant: str = "OpenD4RT_32CLIP_9Dataset_NoAUG"
     d4rt_model_config: str = ""
@@ -120,21 +116,18 @@ class GenerationConfig:
     export_scene_point_cloud: bool = True
     object_mesh_samples: int = 15000
 
-    # 3D 生成后端选择：默认 TRELLIS.2（generate_3d_viaT2），可切换为 legacy(generate_3d)
     model_type: str = "trellis2"
 
-    # --- TRELLIS.2 ---
     trellis2_ckpt_path: str = "checkpoints/OnePoseViaGen/TRELLIS.2-4B"
     trellis2_pipeline_type: str = "1024"
     trellis2_preview_resolution: int = 1024
     trellis2_preview_frames: int = 120
-    trellis2_preview_mode: str = "shaded"  # shaded | pbr_grid | off
-    trellis2_envmap_path: str = ""  # 为空则使用 pipeline_core 内置默认 forest.exr
+    trellis2_preview_mode: str = "shaded"
+    trellis2_envmap_path: str = ""
     trellis2_simplify_target: int = 1000000
     trellis2_preprocess_image: bool = True
     trellis2_max_num_tokens: int = 49152
 
-    # --- Pixal3D ---
     pixal3d_python: str = "@OPG_PY@"
     pixal3d_script: str = "@ENGINE_DIR@/tools/pixal3d_generate_glb.py"
     pixal3d_repo: str = "@OVOW_ROOT@/Pixal3D-master"
@@ -150,15 +143,12 @@ class GenerationConfig:
     pixal3d_texture_size: int = 1024
     pixal3d_low_vram: bool = True
 
-    # --- RecGen(遮挡分支专用:is_occluded + OCCLUSION_BACKEND=recgen 时生效)---
-    # 只出完整 mesh,pose/scale 走统一 RoMa+FoundationPose;跑在 opg env(依赖兼容)。
-    # 注：RecGen 上游 repo 未随包分发，需自行获取并设 recgen_repo。
     recgen_python: str = "@OPG_PY@"
     recgen_script: str = "@ENGINE_DIR@/tools/recgen_generate_glb.py"
     recgen_repo: str = "@OVOW_ROOT@/recgen"
     recgen_model: str = "recgen_base.multiview_stereo"
-    recgen_rot_x_deg: float = 0.0  # RecGen=TRELLIS 系 z-up,与 Hi3DGen 同约定;Pixal3D 才需 90
-    recgen_torch_home: str = ""  # DINOv2 torch.hub 缓存;空=继承进程 TORCH_HOME
+    recgen_rot_x_deg: float = 0.0
+    recgen_torch_home: str = ""
 
 
 
@@ -173,26 +163,19 @@ class ScaleConfig:
 
     mode: str = "legacy"
     anchor_frame: int = 0
-    # fixed: 使用 anchor_frame（若该帧 mask 为空则回退到最大 mask 帧）
-    # max_mask: 直接使用 mask 面积最大的帧作为生成/尺度恢复锚帧（默认）
     anchor_frame_mode: str = "max_mask"
 
-    # --- Orientation (DINO) ---
-    dino_topk: int = 0  # 0 => 全候选（更贴近 Orientation）
+    dino_topk: int = 0
     dino_batch_size: int = 16
     dino_model_name: str = "dinov2_vitl14_reg"
     crop_ratio: float = 1.8
     render_size: int = 160
     est_refine_iter: int = 5
 
-    # DINO hub repo 根目录（应包含 pose_selection/facebookresearch_dinov2_main/hubconf.py）
-    # 为空时使用 OnePoseviaGen/oneposeviagen/Orientation/ckpt
     dino_ckpt_root: str = ""
 
-    # pose 阶段是否对输入 RGB/Depth 做 mask（None 表示：新模式默认 True，legacy 默认 False）
     pose_mask_inputs: Optional[bool] = None
 
-    # 可微渲染 scale 精修（仅 match_lbgfs 使用）
     refine_scale_render: bool = False
     refine_iters: int = 30
     refine_lr: float = 1e-2
@@ -201,7 +184,6 @@ class ScaleConfig:
     refine_bounds_min: float = 1e-4
     refine_bounds_max: float = 100.0
 
-    # match-lbgfs 超参
     match_min_correspondences: int = 30
     match_threshold: float = 0.01
     keypoint_threshold: float = 0.001
@@ -377,9 +359,6 @@ COLOR_PALETTE = np.array(
 )
 
 
-# ---------------------------------------------------------------------------
-# 配置与输入解析
-# ---------------------------------------------------------------------------
 
 
 def parse_args() -> argparse.Namespace:
@@ -494,7 +473,6 @@ def load_batch_config(path: Path) -> BatchConfig:
     tracker_cfg = TrackerConfig(**data.get("tracker", {}))
     generation_cfg = GenerationConfig(**data.get("generation", {}))
     scale_raw = data.get("scale", {})
-    # 兼容旧字段命名
     def _rn(d, old, new):
         if old in d and new not in d:
             d[new] = d.pop(old)
@@ -515,7 +493,6 @@ def load_batch_config(path: Path) -> BatchConfig:
                 "(expected fixed|max_mask)"
             )
 
-    # 统一分辨率开关：环境变量 OPG_TARGET_SIZE 可覆盖配置
     default_target = int(image_cfg.min_side) if image_cfg.min_side else 1008
     if not os.getenv("OPG_TARGET_SIZE"):
         os.environ["OPG_TARGET_SIZE"] = str(default_target)
@@ -574,7 +551,6 @@ def load_scene_definition(cfg: BatchConfig, index: int) -> SceneDefinition:
 
     objects: List[SceneObject] = []
     for entry in objects_raw:
-        # Prefer unique instance id when present (e.g., car_01, car_02).
         name = entry.get("id") or entry.get("name")
         mask_rel = entry.get("mask")
         if not name or not mask_rel:
@@ -599,9 +575,6 @@ def load_scene_definition(cfg: BatchConfig, index: int) -> SceneDefinition:
     return SceneDefinition(index=index, scene_dir=scene_dir, image_path=image_path, objects=objects)
 
 
-# ---------------------------------------------------------------------------
-# 核心流程
-# ---------------------------------------------------------------------------
 
 
 def convert_image_to_video(image_path: Path, video_cfg: ImageToVideoConfig) -> Tuple[Path, Path]:
@@ -864,8 +837,6 @@ def run_object_generation(
     backend = (gen_cfg.model_type or "trellis2").lower()
     object_dir_str = str(object_dir)
 
-    # 遮挡分支:OCCLUSION_BACKEND=recgen 时改用 RecGen 生成 mesh,pose/scale 仍走
-    # recover_true_scale + FoundationPose;未设置时维持默认后端。
     if is_occluded and os.environ.get("OCCLUSION_BACKEND", "").lower() == "recgen":
         if anchor_depth is None or anchor_intrinsics is None:
             raise ValueError("RecGen 遮挡分支需要 anchor_depth + anchor_intrinsics(锚帧对齐)")
@@ -1103,10 +1074,6 @@ def process_object(
         else (scale_cfg.mode != "legacy")
     )
 
-    # 锚帧 PnP 候选：scale 恢复阶段的纹理匹配 PnP 位姿，供 estimate_poses 与
-    # FoundationPose register 结果按轮廓 IoU 取优（FP 对深色/近对称物体易翻转）。
-    # 仅支持 mesh_state='initial'（零迭代路径）：M=S@w2c 作用于原始网格，
-    # 换算到 scaled_mesh 即 [R=M[:3,:3]/s | t=M[:3,3]]。
     pnp_anchor_pose = None
     pnp_npz_path = object_dir / "mid_files" / "anchor_pose_pnp.npz"
     if pnp_npz_path.exists():
@@ -1394,9 +1361,6 @@ def process_scene_rerun(
     )
 
 
-# ---------------------------------------------------------------------------
-# 程序入口
-# ---------------------------------------------------------------------------
 
 
 def main() -> None:

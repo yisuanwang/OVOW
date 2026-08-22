@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# 全链路批量(opg 模型常驻):起一次 opg-server → 逐视频跑完整 run_steps(step6/step8 走常驻服务) → 停。
-# opg 重活(step6 静态重建 + step8 deform 位姿)与 sam3(step2)整批只载一次模型;
-# qwen(API)/Motion324(step4)仍逐视频(它们加载占比小)。
-#
-#   bash run_fullpipe_batch.sh --videos NAME1,NAME2 [--gpu 0] \
-#        [--out DIR] [--steps "1 2 3 4 5 6 7 8 10 13 14 17 18"]
-#
-# deform 走 Motion324:step4 逐视频跑 Motion324(独立 env,逐视频载);
-#   SAM3 + opg(step6/step8 frame_track)走常驻服务、跨视频载一次。
 set -uo pipefail
 REPO="@ENGINE_DIR@"
 VIDEO_ROOT="@DATA_VIDEO@"
@@ -21,7 +12,6 @@ while [[ $# -gt 0 ]]; do case "$1" in
   --video-dir) VIDEO_DIR="$2"; shift 2;;
   --out) OUT="$2"; shift 2;;
   --steps) STEPS="$2"; shift 2;; *) echo "未知参数: $1" >&2; exit 1;; esac; done
-# --video-dir:扫整个文件夹下所有视频(mp4/mov/mkv/avi/webm),按文件名当 --videos
 if [[ -n "$VIDEO_DIR" ]]; then
   [[ -d "$VIDEO_DIR" ]] || { echo "找不到 --video-dir: $VIDEO_DIR" >&2; exit 1; }
   VIDEO_ROOT="$VIDEO_DIR"
@@ -37,18 +27,14 @@ IFS=',' read -r -a VIDEOS <<< "$VIDEOS_ARG"
 KEY=""; [[ -f "$APIKEY_FILE" ]] && KEY="$(grep -oE 'sk-[A-Za-z0-9]+' "$APIKEY_FILE" | head -1)"
 
 
-# sam3-server:step2 masks 的 SAM3 常驻(跨视频零重载);queue 独立
 SAM3_QUEUE="/tmp/sam3_fullpipe_q"
 SAM3_CTL="@MASKING_DIR@/sam3_server_ctl.sh"
 
 echo "=== 全链路批量(opg+sam3 常驻)| ${#VIDEOS[@]} 视频 | GPU $GPU | steps: $STEPS ==="
 T0=$(date +%s)
-# 1) 起一次 opg-server(opg 核心模型,整批零重载)
 OPG_SERVER_QUEUE="$QUEUE" bash "$CTL" ensure --gpu "$GPU"
-# 1b) 起一次 sam3-server(step2 SAM3 常驻;同 GPU,显存占用小)
 SAM3_SERVER_QUEUE="$SAM3_QUEUE" bash "$SAM3_CTL" ensure --gpu "$GPU"
 
-# 2) 逐视频:完整 run_steps,step2 走 sam3-server,step6/step8 走 opg-server(全程零重载)
 declare -a SUMMARY=()
 for v in "${VIDEOS[@]}"; do
   vpath=""
@@ -72,7 +58,6 @@ for v in "${VIDEOS[@]}"; do
   SUMMARY+=("$v $rc $((dur/60))m$((dur%60))s")
 done
 
-# 3) 停服务
 OPG_SERVER_QUEUE="$QUEUE" bash "$CTL" stop
 SAM3_SERVER_QUEUE="$SAM3_QUEUE" bash "$SAM3_CTL" stop
 TOTAL=$(( $(date +%s) - T0 ))

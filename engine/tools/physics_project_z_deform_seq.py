@@ -267,7 +267,7 @@ def main() -> None:
     if not result_npz.exists():
         raise FileNotFoundError(result_npz)
     data = np.load(result_npz)
-    extrinsics = data["extrinsics"]  # world->camera
+    extrinsics = data["extrinsics"]
     num_frames = int(extrinsics.shape[0])
 
     video_name = args.video_name or run_dir.name
@@ -278,7 +278,6 @@ def main() -> None:
         raise FileNotFoundError(manifest_path)
     manifest = json.loads(manifest_path.read_text())
 
-    # Build rigid/static support objects from run_dir/objects
     support_objects: List[Dict[str, object]] = []
     objects_root = run_dir / "objects"
     if objects_root.exists():
@@ -314,7 +313,6 @@ def main() -> None:
                 }
             )
 
-    # Build deform objects from manifest + motion output dirs
     deform_objects: List[Dict[str, object]] = []
     for obj in manifest.get("objects", []):
         name = str(obj.get("name", "")).strip()
@@ -356,11 +354,9 @@ def main() -> None:
 
     n, d = _load_alignment_plane(align_path)
 
-    # Build reference points (frame 0) to orient plane and auto thresholds
     def collect_reference_points(static_only: bool) -> np.ndarray:
         pts: List[np.ndarray] = []
 
-        # rigid/static points from frame 0
         for sup in support_objects:
             if static_only and sup["name"] not in static_names:
                 continue
@@ -371,7 +367,6 @@ def main() -> None:
             w_T_o = np.linalg.inv(extrinsics[0]) @ c_T_o
             pts.append(_transform_points(w_T_o, sup["verts_sample"]))
 
-        # deform points from frame 0 only for non-static set
         if not static_only:
             for dobj in deform_objects:
                 mesh_ids = dobj["mesh_ids"]
@@ -387,7 +382,6 @@ def main() -> None:
 
     static_pts = collect_reference_points(static_only=True)
     all_pts_ref = collect_reference_points(static_only=False)
-    # Keep plane normal from alignment as source-of-truth to avoid accidental sign flips.
 
     if args.plane_z in ("minz", "static_minz"):
         pts = static_pts if args.plane_z == "static_minz" and static_pts.shape[0] > 0 else all_pts_ref
@@ -404,9 +398,7 @@ def main() -> None:
     contact_dist = float(args.contact_dist) if args.contact_dist > 0.0 else 0.03 * bbox_diag
     bottom_percent = min(max(float(args.bottom_percent), 1e-4), 0.5)
 
-    # Main frame loop
     for frame in range(num_frames):
-        # Rigid/static support states for this frame (fixed in this script)
         support_states: Dict[str, Dict[str, np.ndarray]] = {}
         for sup in support_objects:
             pose_map = sup["pose_map"]
@@ -421,7 +413,6 @@ def main() -> None:
                 "contact_world": contact_world,
             }
 
-        # Deform states for this frame
         deform_states: Dict[str, Dict[str, object]] = {}
         for dobj in deform_objects:
             mesh_ids = dobj["mesh_ids"]
@@ -449,7 +440,6 @@ def main() -> None:
                 "offset": 0.0,
             }
 
-        # Physics projection iterations
         for _ in range(max(1, int(args.iters))):
             order: List[Tuple[float, str, str]] = []
 
@@ -525,7 +515,6 @@ def main() -> None:
                 if abs(delta) > 1e-8:
                     state["offset"] = float(state["offset"] + delta)
 
-                # Add updated deform to processed set
                 contact_points = state["verts_contact"] + n[None, :] * float(state["offset"])
                 tree = cKDTree(contact_points) if cKDTree is not None else None
                 processed.append(
@@ -536,7 +525,6 @@ def main() -> None:
                     }
                 )
 
-        # Export frame outputs per deform object
         for dobj in deform_objects:
             name = dobj["name"]
             state = deform_states[name]
@@ -566,7 +554,6 @@ def main() -> None:
                 "output": str(out_path),
             }
 
-    # Persist per-object outputs
     for dobj in deform_objects:
         root = dobj["root"]
         cam_path = root / args.deform_output_pose_name

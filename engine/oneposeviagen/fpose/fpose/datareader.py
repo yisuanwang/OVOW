@@ -367,7 +367,7 @@ class BopBaseReader:
 
 
 class LinemodOcclusionReader(BopBaseReader):
-  def __init__(self,base_dir='/mnt/9a72c439-d0a7-45e8-8d20-d7a235d02763/DATASET/LINEMOD-O/lmo_test_all/test/000002', zfar=np.inf):
+  def __init__(self,base_dir='/path/to/DATASET/LINEMOD-O/lmo_test_all/test/000002', zfar=np.inf):
     super().__init__(base_dir, zfar=zfar)
     self.dataset_name = 'lmo'
     self.K = list(self.K_table.values())[0]
@@ -398,11 +398,11 @@ class LinemodOcclusionReader(BopBaseReader):
 
 
 class LinemodReader(LinemodOcclusionReader):
-  def __init__(self, base_dir='/mnt/9a72c439-d0a7-45e8-8d20-d7a235d02763/DATASET/LINEMOD/lm_test_all/test/000001', zfar=np.inf, split=None):
+  def __init__(self, base_dir='/path/to/DATASET/LINEMOD/lm_test_all/test/000001', zfar=np.inf, split=None):
     super().__init__(base_dir, zfar=zfar)
     self.dataset_name = 'lm'
     if split is not None:  # train/test
-      with open(f'/mnt/9a72c439-d0a7-45e8-8d20-d7a235d02763/DATASET/LINEMOD/Linemod_preprocessed/data/{self.get_video_id():02d}/{split}.txt','r') as ff:
+      with open(f'/path/to/DATASET/LINEMOD/Linemod_preprocessed/data/{self.get_video_id():02d}/{split}.txt','r') as ff:
         lines = ff.read().splitlines()
       self.color_files = []
       for line in lines:

@@ -1,14 +1,9 @@
 #!/bin/sh
-# POSIX-compatible launcher: allow `sh run_steps_scene_pipeline.sh ...`.
 if [ -z "${BASH_VERSION:-}" ]; then
   exec /usr/bin/env bash "$0" "$@"
 fi
 set -euo pipefail
 
-# Step runner for full scene pipeline.
-# Supports running selected steps, e.g.:
-#   bash run_steps_scene_pipeline.sh --video /path/to/v3.mp4 1 2 3
-#   bash run_steps_scene_pipeline.sh --video /path/to/v3.mp4 --name v3 6
 
 VIDEO=""
 NAME=""
@@ -22,8 +17,6 @@ WORKSPACE_KEY=""
 WORKSPACE_POINTER_FILE=""
 REPO="@ENGINE_DIR@"
 VIDEO_ROOT="@DATA_VIDEO@"
-# Turnkey default used when the script is invoked with only step numbers,
-# e.g. `sh run_steps_scene_pipeline.sh 1 2 3 4` after unpacking a handoff.
 DEFAULT_VIDEO="@DATA_VIDEO@/default/default.mp4"
 VIDEO_EXPLICIT="0"
 
@@ -44,12 +37,10 @@ QWEN_MODEL=""
 QWEN_API_KEY_ENV="DASHSCOPE_API_KEY"
 QWEN_API_KEY=""
 
-# Qwen label/category control (simple)
-QWEN_LABEL_CATEGORY_ENABLE="1"     # 0=force legacy rules, 1=enable selected mode
-QWEN_LABEL_CATEGORY_MODE="single"  # legacy|single|dual
+QWEN_LABEL_CATEGORY_ENABLE="1"
+QWEN_LABEL_CATEGORY_MODE="single"
 QWEN_LABEL_CATEGORY_STRICT="1"
 QWEN_LABEL_CATEGORY_MODEL=""
-# Deprecated advanced knobs (kept for backward compatibility)
 QWEN_CATEGORY_PASS="0"
 QWEN_CATEGORY_PASS_STRICT="1"
 QWEN_CATEGORY_API_MODEL=""
@@ -68,7 +59,6 @@ MOTION324_ROOT="@MOTION324_DIR@"
 MOTION324_CKPT_ROOT="@CKPTS@"
 HY3DGEN_MODELS_DEFAULT="@CKPTS@/hy3dgen"
 BLENDER_BIN="@BLENDER_BIN@"
-# 允许裸命令名(如默认 blender):归一成绝对路径,后续 [[ -x ]] 判据才可靠
 BLENDER_BIN="$(command -v "$BLENDER_BIN" 2>/dev/null || echo "$BLENDER_BIN")"
 BLENDER_LIB="@BLENDER_LIB@"
 HDR_PY="@HDR_PY@"
@@ -92,13 +82,12 @@ LOCK_STATIC_MODE_EXPLICIT="0"
 
 DEFORM_FORCE_POSES="0"
 DEFORM_FORCE_SCALE="0"
-DEFORM_RENDER_VIDEO="1"   #0 可以节省pipe时间
+DEFORM_RENDER_VIDEO="1"
 DEFORM_EXPORT_VIDEO_FRAMES="0"
-DEFORM_LOCK_POSE="0"                 #deform如果是原地形变可开
-DEFORM_LOCK_FRAME="-1"               #-1=auto(最大mask帧)
-DEFORM_LOCK_MESH="0"                 #1=冻结world_mesh_frames到锚帧
+DEFORM_LOCK_POSE="0"
+DEFORM_LOCK_FRAME="-1"
+DEFORM_LOCK_MESH="0"
 
-# deform 后端:motion324(step4 跑 Motion324 + blender)。可由环境变量 DEFORM_BACKEND 覆盖。
 DEFORM_BACKEND="${DEFORM_BACKEND:-motion324}"
 
 MOTION_NORMALIZE_ZOOM="1"
@@ -111,7 +100,7 @@ STEP18_DEFORM_FRAMES_DIR_EXPLICIT="0"
 STEP18_HDR=""
 RERUN_OBJECTS=""
 RERUN_ONLY_FAILED="1"
-RERUN_ANCHOR_FRAME="-1"  # -1 = use batch config scale.anchor_frame
+RERUN_ANCHOR_FRAME="-1"
 RERUN_REF_MAP=""
 RERUN_REF_IMAGE=""
 RERUN_SINGLE_OBJECT=""
@@ -620,9 +609,6 @@ if [[ ${#STEPS[@]} -eq 0 ]]; then
   exit 1
 fi
 
-# Turnkey handoff mode: allow running with only step numbers after unpacking.
-# Prefer a deterministic bundled default video, then fall back to the first video
-# under VIDEO_ROOT. Explicit --name/--video still take precedence.
 if [[ -z "${NAME}" && -z "${VIDEO}" ]]; then
   if [[ -f "$DEFAULT_VIDEO" ]]; then
     VIDEO="$DEFAULT_VIDEO"
@@ -700,7 +686,6 @@ else
       workspace_from_run="$(head -n1 "$marker_file" | tr -d '\r')"
     fi
     if [[ -z "$workspace_from_run" ]]; then
-      # Backward compatibility: old jobs wrote directly under OUT_BASE.
       if [[ -f "${OUT_BASE}/recon_ready/${NAME}/pipeline_config.json" || -f "${OUT_BASE}/metadata/${NAME}_mask_summary.json" ]]; then
         workspace_from_run="$OUT_BASE"
       fi
@@ -708,8 +693,6 @@ else
   fi
 
   latest_workspace=""
-  # When --run-dir is provided and has marker info, prefer that workspace root
-  # to avoid mismatching OUT with an older/newer pointer entry.
   if [[ -n "$workspace_from_run" ]]; then
     latest_workspace="$workspace_from_run"
   elif [[ -f "$WORKSPACE_POINTER_FILE" ]]; then
@@ -978,7 +961,6 @@ normalize_recon_backbone() {
       echo "config"
       ;;
     legacy|hi3dgen|amodal3r|uplegacy)
-      # uplegacy = legacy 生成后端 + 升级版位姿链路(代码默认已启用)，配置见 config/batch_config_uplegacy.json
       echo "legacy"
       ;;
     trellis2|trellis.2|t2|viat2)
@@ -1014,9 +996,6 @@ QWEN_MAX_NEW_TOKENS_INT="$(normalize_int "$QWEN_MAX_NEW_TOKENS")"
 QWEN_CATEGORY_MAX_NEW_TOKENS_INT="$(normalize_int "$QWEN_CATEGORY_MAX_NEW_TOKENS")"
 SAM_MIN_OBJ_AREA_INT="$(normalize_int "$SAM_MIN_OBJ_AREA")"
 RECON_BACKBONE_CANONICAL="$(normalize_recon_backbone "$RECON_BACKBONE")"
-# uplegacy 升级版位姿链路 = romav2 匹配 + 零迭代 scale 恢复（static step6 与 deform step8 统一）。
-# normalize 会把 uplegacy 折叠成 legacy，故用折叠前的原始值判断；用 ${VAR:-default}
-# 保留命令行 export 覆盖能力。env 经 OPG_PY 子进程传到 recover_scale / recover_deform_scale。
 if [[ "$(echo "$RECON_BACKBONE" | tr '[:upper:]' '[:lower:]')" == "uplegacy" \
       || "$(basename "$BATCH_CONFIG" | tr '[:upper:]' '[:lower:]')" == *uplegacy* ]]; then
   export OPG_MATCHER="${OPG_MATCHER:-romav2}"
@@ -1956,7 +1935,6 @@ step2_masks() {
     --batch-config "$BATCH_CONFIG"
   )
   if [[ -n "${SAM3_SERVER_QUEUE:-}" ]]; then
-    # SERVER_MODE:masks 走常驻 sam3-server(SAM3 已载,跨视频零重载)
     echo "[Step 2] 走常驻 sam3-server (queue=$SAM3_SERVER_QUEUE)"
     local argv_json
     argv_json="$(printf '%s\n' "${sam_args[@]}" | "$OPG_PY" -c 'import json,sys; print(json.dumps([l.rstrip("\n") for l in sys.stdin]))')"
@@ -2158,7 +2136,6 @@ PY
   (
     cd "$REPO"
     if [[ -n "${OPG_SERVER_QUEUE:-}" ]]; then
-      # SERVER_MODE:step6 走常驻 opg-server(模型已载,不再起新进程)
       echo "[Step 6] 走常驻 opg-server (queue=$OPG_SERVER_QUEUE)"
       "$OPG_PY" tools/model_server/client.py --queue "$OPG_SERVER_QUEUE" --op step6 \
         --args "{\"config\": \"$cfg_rigid\"}" | tee "$log"
@@ -2299,7 +2276,6 @@ PY
       --blender-lib "$BLENDER_LIB"
     )
     if [[ -n "${OPG_SERVER_QUEUE:-}" ]]; then
-      # SERVER_MODE:deform 走常驻 opg-server(FoundationPose/RoMaV2 已载)
       echo "[Step 8] deform 走常驻 opg-server (queue=$OPG_SERVER_QUEUE)"
       local argv_json
       argv_json="$(printf '%s\n' "${dargs[@]}" | "$OPG_PY" -c 'import json,sys; print(json.dumps([l.rstrip("\n") for l in sys.stdin]))')"
@@ -2337,7 +2313,6 @@ step9_deform_physics_sync() {
   resolve_run_dir
   local cfg_effective
   cfg_effective="$(get_effective_config)"
-  # Allow running step 9 directly: auto-create alignment if missing.
   ensure_alignment
 
   if [[ "$PHYSICS_ENABLE_BOOL" != "1" ]]; then
@@ -2813,7 +2788,6 @@ PY
   fi
   echo "[Step 17] RGB frame mapping for split compose: stride=${tracker_stride}, src=${rgb_src_frames}, target=${num_frames}, picked=${rgb_selected_frames}, first_idx=${rgb_first_idx:-0}, last_idx=${rgb_last_idx:-0}"
 
-  # Keep frame meshes in CV world (no alignment applied here), then apply alignment only at render camera stage.
   local mesh_export_args=(
     @ENGINE_DIR@/tools/export_scene_mesh_frames.py
     --run-dir "$RUN_DIR"
@@ -2984,7 +2958,6 @@ PY
     echo "[Step 18] DEFORM_LOCK_POSE=1 detected; defaulting deform frames to ${step18_deform_frames_dir} to preserve lock."
   fi
 
-  # Keep step-17-like layout path: render per-object/per-frame with textures directly.
   local step18_render_args=(
     --run-dir "$RUN_DIR"
     --config "$cfg_effective"
@@ -3006,7 +2979,7 @@ PY
     --dark-texture-fallback-ref
     --dark-texture-thresh 40
     --dark-texture-target-p99 110
-    --dark-texture-max-gain 8  #暗物体亮度增益
+    --dark-texture-max-gain 8
     --fps 10
     --max-frames "$num_frames"
   )

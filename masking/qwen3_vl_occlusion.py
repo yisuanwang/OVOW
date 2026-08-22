@@ -40,7 +40,6 @@ def build_messages(image: Image.Image) -> list:
         {
             "role": "user",
             "content": [
-                # 直接传入 PIL.Image 对象，由 AutoProcessor 处理多模态输入
                 {"type": "image", "image": image},
                 {"type": "text", "text": prompt},
             ],
@@ -54,13 +53,11 @@ def extract_json(text: str) -> Optional[Dict[str, Any]]:
     从模型输出中尽量提取 JSON。
     如果失败，返回 None。
     """
-    # 先直接尝试整体解析
     try:
         return json.loads(text)
     except Exception:
         pass
 
-    # 尝试用正则截取第一个 {...} 片段再解析
     match = re.search(r"\{.*\}", text, flags=re.DOTALL)
     if not match:
         return None
@@ -93,7 +90,6 @@ def run_inference(
     )
     processor = AutoProcessor.from_pretrained(model_name_or_path)
 
-    # 加载图像并转为 RGB
     image = Image.open(image_path).convert("RGB")
 
     messages = build_messages(image)

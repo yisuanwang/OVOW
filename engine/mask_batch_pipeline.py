@@ -40,9 +40,6 @@ from run_pipeline import _prepare_input_video  # type: ignore
 from tools import export_combined_pointcloud as combined_tools
 
 
-# ---------------------------------------------------------------------------
-# 数据结构
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -93,9 +90,6 @@ class MaskPipelineResult:
     objects: List[ObjectResult] = field(default_factory=list)
 
 
-# ---------------------------------------------------------------------------
-# 工具函数
-# ---------------------------------------------------------------------------
 
 
 def _load_and_resize_mask(mask_path: Path, target_shape: Tuple[int, int]) -> np.ndarray:
@@ -158,9 +152,6 @@ def _export_scene_point_cloud(session_dir: Path, step: int, scene_frame: int) ->
     return output.resolve()
 
 
-# ---------------------------------------------------------------------------
-# Pipeline 封装
-# ---------------------------------------------------------------------------
 
 
 class MaskBatchPipeline:
@@ -184,7 +175,6 @@ class MaskBatchPipeline:
         self._intrinsics: Dict[int, List[List[float]]] = {}
         self._object_results: List[ObjectResult] = []
 
-    # ---------- main entry ----------
 
     def execute(self) -> MaskPipelineResult:
         try:
@@ -207,7 +197,6 @@ class MaskBatchPipeline:
             objects=self._object_results,
         )
 
-    # ---------- stage implementations ----------
 
     def _prepare_session(self) -> None:
         video_path, tmp_video_dir = _prepare_input_video(self.image_path)
@@ -275,7 +264,6 @@ class MaskBatchPipeline:
             self.session_dir, self.config.depth_scene_step, self.config.scene_frame
         )
 
-    # ---------- helpers ----------
 
     def _generate_object_assets(self, obj: ObjectMask, mask_sequence: List[Path]) -> ObjectResult:
         assert self.session_dir is not None
@@ -398,9 +386,6 @@ class MaskBatchPipeline:
             self._tmp_video_dir = None
 
 
-# ---------------------------------------------------------------------------
-# 注册接口占位
-# ---------------------------------------------------------------------------
 
 
 def register_objects_to_scene(scene_point_cloud: Path, object_meshes: Sequence[Path], method: str = "turboreg"):
@@ -415,9 +400,6 @@ def register_objects_to_scene(scene_point_cloud: Path, object_meshes: Sequence[P
     )
 
 
-# ---------------------------------------------------------------------------
-# 外部 API / CLI
-# ---------------------------------------------------------------------------
 
 
 def run_from_masks(image_path: Path, objects: Sequence[ObjectMask], config: GenerationConfig) -> MaskPipelineResult:

@@ -38,7 +38,6 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 import ipc  # noqa: E402
 
-# 路径默认值(可由 env / OVOW configs/paths.sh 覆盖)
 REPO = Path(os.environ.get("OVOW_ENGINE_DIR",
             "@ENGINE_DIR@"))
 OPG_PY = os.environ.get("OPG_PY",
@@ -52,7 +51,6 @@ VIDEO_PIPELINE = REPO / "run_steps_scene_pipeline.sh"
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 VID_EXTS = {".mp4", ".mov", ".mkv", ".avi", ".webm"}
 
-# 各卡跑链路时复用的常驻提速开关(与 run_fullpipe_batch.sh 一致)
 COMMON_ENV = {
     "OPG_MATCHER": "romav2", "OPG_SCALE_REFINE_ITERS": "0",
     "OPG_ROMAV2_INPROC": "1", "OPG_FP_RESIDENT": "1",
@@ -285,7 +283,6 @@ def scan_items(in_dir: Path, kinds: str):
                 seen.add(name)
                 items.append(item)
                 continue
-            # Common prepared-data layout: root/images/<scene>, root/videos/<scene>.
             for child in sorted(x for x in p.iterdir() if x.is_dir()):
                 item = _scan_precomputed_dir(child, kinds)
                 if item is None:
@@ -349,7 +346,6 @@ def build_cmd_env(item, gpu, queue_dir, out_dir, scenes_root, args, api_key):
             else:
                 scene_dir = Path(item["path"]).resolve()
         else:
-            # 每图一个 scene 目录(symlink 原图,避免拷贝 10 万张)
             scene_dir = scenes_root / name
             scene_dir.mkdir(parents=True, exist_ok=True)
             link = scene_dir / Path(item["path"]).name
@@ -386,7 +382,7 @@ def worker(gpu, queue_dir, jobq, state_dir, log_dir, out_dir, scenes_root, args,
         cmd, env = build_cmd_env(item, gpu, queue_dir, out_dir, scenes_root, args, api_key)
         log_path = log_dir / f"{name}.log"
         rc = 1
-        for attempt in range(1, args.retries + 2):  # 首次 + retries 次重试
+        for attempt in range(1, args.retries + 2):
             with open(log_path, "ab") as lf:
                 lf.write(f"\n===== [gpu{gpu}] {name} attempt {attempt} {time.strftime('%F %T')} =====\n"
                          .encode())
@@ -468,7 +464,6 @@ def main():
     n_vid = sum(1 for it in items if it["kind"] == "video")
     n_pre = sum(1 for it in items if it.get("precomputed"))
 
-    # 续跑过滤
     pending = []
     skipped_done = skipped_failed = 0
     for it in items:
@@ -515,7 +510,6 @@ def main():
                                args=(g, q, jobq, state_dir, log_dir, out_dir, scenes_root, args, api_key))
                 p.start()
                 procs.append(p)
-        # 进度监控
         total = len(pending)
         while any(p.is_alive() for p in procs):
             time.sleep(15)

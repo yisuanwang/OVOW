@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# ============================================================================
-# run_all_videos.sh —— 大批量视频的 A-池化批量入口（GPU 进程池调度器）
-#
-# 形态：把多个视频分发到多张 GPU 上并行跑，每张卡同时只跑一个视频（一个完整
-# run_steps_scene_pipeline 进程，pin 在该卡）。每个进程内：
-#   - OPG_MATCHER=romav2 + OPG_SCALE_REFINE_ITERS=0   （uplegacy 尺度链路）
-#   - OPG_ROMAV2_INPROC=1                              （RoMaV2 进程内常驻，
-#                                                        每进程载一次而非每物体）
-# 这是 A-池化的「按进程」版：拿到 GPU 并行吞吐 + 进程内模型常驻。
-# 注意：本入口不使用常驻服务，故每个视频各自加载一次 opg 核心模型——但 RoMaV2 的
-# 每物体冷加载已消除。要跨视频只载一次，用 scripts/run_video_batch.sh。
-#
-# 用法：
-#   bash run_all_videos.sh                          # 跑 DATA_VIDEO 下全部视频，自动挑空闲 GPU
-#   bash run_all_videos.sh --videos NAME1,NAME2     # 指定视频（逗号分隔，name 或 *.mp4）
-#   bash run_all_videos.sh --gpus 6,7               # 指定 GPU 列表
-#   bash run_all_videos.sh --steps "1 2 3 4 6 7 8 10 17 18"   # 自定义步骤
-#   bash run_all_videos.sh --dry-run                # 只打印计划不执行
-# ============================================================================
 set -uo pipefail
 
 REPO="@ENGINE_DIR@"
@@ -27,10 +8,10 @@ PIPELINE="$REPO/run_steps_scene_pipeline.sh"
 
 VIDEOS_ARG=""
 GPUS_ARG=""
-STEPS="1 2 3 4 5 6 7 8 10 17 18"   # 注意 step5 必须有:扫描 Motion324 输出生成 manifest,否则 step8 deform 会因 manifest 缺失被跳过
+STEPS="1 2 3 4 5 6 7 8 10 17 18"
 RECON_BACKBONE="uplegacy"
 DRY_RUN="0"
-FREE_MEM_MB="20000"   # 显存占用低于此值视为「空闲」可用卡
+FREE_MEM_MB="20000"
 
 usage() { sed -n '2,30p' "$0"; exit 0; }
 
@@ -46,7 +27,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# ---- 解析视频列表 ----
 declare -a VIDEOS=()
 if [[ -n "$VIDEOS_ARG" ]]; then
   IFS=',' read -r -a raw <<< "$VIDEOS_ARG"
@@ -62,7 +42,6 @@ else
 fi
 [[ "${#VIDEOS[@]}" -gt 0 ]] || { echo "ERROR: 没有可跑的视频" >&2; exit 1; }
 
-# ---- 解析 GPU 列表（未指定则自动挑空闲）----
 declare -a GPUS=()
 if [[ -n "$GPUS_ARG" ]]; then
   IFS=',' read -r -a GPUS <<< "$GPUS_ARG"
@@ -76,7 +55,6 @@ else
 fi
 [[ "${#GPUS[@]}" -gt 0 ]] || { echo "ERROR: 没有空闲 GPU（可用 --gpus 强制指定）" >&2; exit 1; }
 
-# ---- API key ----
 KEY=""
 [[ -f "$APIKEY_FILE" ]] && KEY="$(grep -oE 'sk-[A-Za-z0-9]+' "$APIKEY_FILE" | head -1)"
 
@@ -97,7 +75,6 @@ echo "=================================================================="
 if [[ "$DRY_RUN" == "1" ]]; then echo "[dry-run] 不执行。"; exit 0; fi
 BATCH_T0=$(date +%s)
 
-# ---- 单视频启动函数（pin 到一张 GPU）----
 launch_one() {
   local video="$1" gpu="$2"
   local vpath="$VIDEO_ROOT/$video.mp4"
@@ -127,12 +104,10 @@ launch_one() {
   return $rc
 }
 
-# ---- GPU 槽位调度：每卡同时一个视频 ----
-declare -A SLOT_PID=()     # gpu -> pid
+declare -A SLOT_PID=()
 qi=0
 NV="${#VIDEOS[@]}"
 while (( qi < NV )) || (( ${#SLOT_PID[@]} > 0 )); do
-  # 填空槽
   for g in "${GPUS[@]}"; do
     (( qi < NV )) || break
     if [[ -z "${SLOT_PID[$g]:-}" ]]; then
@@ -141,7 +116,6 @@ while (( qi < NV )) || (( ${#SLOT_PID[@]} > 0 )); do
       SLOT_PID[$g]=$!
     fi
   done
-  # 回收已完成的槽
   sleep 5
   for g in "${!SLOT_PID[@]}"; do
     pid="${SLOT_PID[$g]}"

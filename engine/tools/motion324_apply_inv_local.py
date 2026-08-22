@@ -63,7 +63,6 @@ def _write_accessor(gltf: GLTF2, acc_idx: int, arr: np.ndarray) -> None:
         start = offset + i * stride
         blob[start : start + comps * np.dtype(dtype).itemsize] = arr[i].tobytes()
 
-    # Remove min/max to avoid stale bounds
     acc.min = None
     acc.max = None
     gltf.set_binary_blob(bytes(blob))
@@ -92,28 +91,22 @@ def main() -> None:
     R_example = np.asarray(norm["R_example"], dtype=np.float32)
     R_out = np.asarray(norm["R_out"], dtype=np.float32)
 
-    # Row-vector convention: v_out = v_in @ R_example.T @ R_out
-    # Inverse: v_raw = (v_out @ R_out.T @ R_example) * scale + center
     R = (R_out.T @ R_example).astype(np.float32)
 
     gltf = GLTF2().load(args.input_glb)
 
-    # Process all meshes/primitives
     for mesh in gltf.meshes or []:
         for prim in mesh.primitives or []:
             if prim.attributes and prim.attributes.POSITION is not None:
                 pos = _read_accessor(gltf, prim.attributes.POSITION)
                 pos = _apply_inv_transform(pos, R, scale, center, is_delta=False)
                 _write_accessor(gltf, prim.attributes.POSITION, pos)
-            # normals (optional)
             if prim.attributes and getattr(prim.attributes, "NORMAL", None) is not None:
                 nrm = _read_accessor(gltf, prim.attributes.NORMAL)
                 nrm = (nrm @ R).astype(np.float32)
-                # re-normalize
                 nrm = nrm / (np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-8)
                 _write_accessor(gltf, prim.attributes.NORMAL, nrm)
 
-            # Morph targets: apply transform to deltas
             for target in prim.targets or []:
                 if "POSITION" in target:
                     dpos = _read_accessor(gltf, target["POSITION"])

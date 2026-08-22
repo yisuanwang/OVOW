@@ -52,7 +52,7 @@ def get_cached_glctx():
 
 
 class FoundationPose:
-  def __init__(self, model_pts, model_normals, symmetry_tfs=None, mesh=None, scorer:ScorePredictor=None, refiner:PoseRefinePredictor=None, glctx=None, debug=0, debug_dir='/home/bowen/debug/novel_pose_debug/', export_mesh_path: bool = True):
+  def __init__(self, model_pts, model_normals, symmetry_tfs=None, mesh=None, scorer:ScorePredictor=None, refiner:PoseRefinePredictor=None, glctx=None, debug=0, debug_dir='/path/to/debug/novel_pose_debug/', export_mesh_path: bool = True):
     self.gt_pose = None
     self.ignore_normal_flip = True
     self.debug = debug

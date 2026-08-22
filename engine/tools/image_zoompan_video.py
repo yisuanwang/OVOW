@@ -22,7 +22,6 @@ def parse_size(value: str) -> tuple[int, int]:
 
 def build_cmd(args: argparse.Namespace, ffmpeg_bin: str) -> list[str]:
     width, height = args.size
-    # ffmpeg 的 zoompan 不支持变量 t，改用 on (输出帧编号) 逼近时间
     time_expr = f"(on/{max(args.fps, 1e-6)})"
     zoom_expr = (
         "zoompan="

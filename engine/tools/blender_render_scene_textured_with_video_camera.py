@@ -400,7 +400,6 @@ def _load_rgb_255(path: Path) -> Optional[np.ndarray]:
     except Exception:
         pass
 
-    # Fallback when Pillow is unavailable in Blender env.
     try:
         img = bpy.data.images.load(str(path), check_existing=True)
         px = np.asarray(img.pixels[:], dtype=np.float32)
@@ -503,7 +502,6 @@ def _load_obj_uv_split_template(
     if not faces_split or not split_to_orig_v:
         raise RuntimeError(f"Failed to build UV split template from {template_obj}")
 
-    # Blender uses OBJ-style UV orientation; keep V unchanged here.
     uv_split_arr = np.asarray(uv_split, dtype=np.float32)
     return (
         np.asarray(faces_split, dtype=np.int64),
@@ -800,8 +798,6 @@ def _build_textured_material(
     if mat is not None:
         return mat
 
-    # Use path-derived unique material name so different objects with
-    # same filename (e.g. many "material_0.png") don't overwrite each other.
     tex_id = hashlib.sha1(key.encode("utf-8")).hexdigest()[:10]
     mat_name = f"Tex_{_safe_name(texture_path.stem)}_{tex_id}"
     mat = bpy.data.materials.get(mat_name)
@@ -938,7 +934,6 @@ def _add_visual_plane(
     half = max_extent * max(float(plane_scale), 0.2) * 0.5
     cx = float(0.5 * (bbox_min[0] + bbox_max[0]))
     cy = float(0.5 * (bbox_min[1] + bbox_max[1]))
-    # Sink the visual plane slightly below z=0 to avoid z-fighting at contact.
     plane_z = float(-max(1.0e-4, 1.0e-3 * max_extent))
     verts = np.asarray(
         [
@@ -981,7 +976,7 @@ def main() -> None:
     categories = {o["name"]: str(o.get("category", "")).lower() for o in cfg.get("objects", [])}
 
     data = np.load(result_npz)
-    extrinsics = np.asarray(data["extrinsics"], dtype=np.float32)  # world->camera (OpenCV)
+    extrinsics = np.asarray(data["extrinsics"], dtype=np.float32)
     intrinsics = np.asarray(data["intrinsics"], dtype=np.float32)
     if extrinsics.ndim != 3 or extrinsics.shape[1:] != (4, 4):
         raise ValueError(f"Invalid extrinsics shape: {extrinsics.shape}")
@@ -1251,7 +1246,6 @@ def main() -> None:
             plane_gray=float(args.plane_gray),
         )
 
-    # Animate rigid/static transforms.
     for frame in range(num_frames):
         cam_to_world_cv = np.linalg.inv(extrinsics[frame]).astype(np.float32)
         for robj in rigid_objects:
@@ -1267,7 +1261,6 @@ def main() -> None:
             obj.keyframe_insert(data_path="rotation_quaternion", frame=frame)
             obj.keyframe_insert(data_path="scale", frame=frame)
 
-    # Visibility schedule for deform per-frame meshes.
     for frame in range(num_frames):
         for dobj in deform_objects:
             mesh_map = dobj["mesh_map"]

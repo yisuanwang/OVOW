@@ -44,7 +44,7 @@ if __name__ == "__main__":
     fps = int(args.fps)
     mask_dir = args.data_dir + f"/{args.video_name}.png"
     # dyn check root dir 
-    dyn_check_root = "/mnt/bn/xyxdata/data/4d_data/dyn_check"
+    dyn_check_root = "/path/to/data/4d_data/dyn_check"
     dyn_check_list = os.listdir(dyn_check_root)
     dyn_check_list = [os.path.join(dyn_check_root, i) for i in dyn_check_list if os.path.isdir(os.path.join(dyn_check_root, i))]
     # get the video name

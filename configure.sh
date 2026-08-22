@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
-# OVOW — 可移植化:把 vendor 进仓库的 engine/ + third_party/ + masking/ 里的占位符(@TOKEN@)
-# 展开成本机实际路径(取自 configs/paths.sh / .env)。setup.sh 调用。
-# ⚠️ 展开是【一次性】的:token 被替换后即消耗,之后改 .env 重跑本脚本不会更新已展开的值。
-#    要用新 .env 重新配置,先还原再展开:
-#      git checkout -- engine/ third_party/ masking/ && bash configure.sh
-# 占位符由 scripts/dev/genericize_engine.sh 生成,二者的 token 表必须一致。
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/configs/paths.sh"
 
-# token -> 展开值。*_BIN 为对应 *_PY 的目录;占位为 "python" 时取其目录会失真,但占位仅用于未配置的可选 env。
 declare -a MAP=(
   "@ENGINE_DIR@|$ENGINE_DIR"
   "@MASKING_DIR@|$MASKING_DIR"
@@ -42,8 +35,6 @@ declare -a MAP=(
 
 [[ -d "$ENGINE_DIR" ]] || { echo "找不到引擎: $ENGINE_DIR" >&2; exit 1; }
 
-# 防呆:占位符展开是【一次性】的(展开后 token 即消耗,改 .env 重跑无法补救,只能 git checkout 恢复)。
-# 所以必须先在 .env 里把三个核心解释器填成真实路径再跑本脚本。
 for v in OPG_PY SAM3_PY MOTION_PY; do
   if [[ "${!v}" == "python" ]]; then
     echo "ERROR: $v 未在 .env 配置(当前为占位默认 'python')。" >&2

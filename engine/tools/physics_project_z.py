@@ -123,7 +123,6 @@ def _closest_points_from_verts(
     if tree is not None:
         _, idx = tree.query(points, k=1)
         return verts[idx]
-    # brute-force fallback
     out = []
     for i in range(0, points.shape[0], chunk):
         p = points[i : i + chunk]
@@ -164,7 +163,7 @@ def main() -> None:
     if not result_npz.exists():
         raise FileNotFoundError(result_npz)
     data = np.load(result_npz)
-    extrinsics = data["extrinsics"]  # world->camera
+    extrinsics = data["extrinsics"]
     num_frames = extrinsics.shape[0]
 
     objects_root = run_dir / "objects"
@@ -172,7 +171,6 @@ def main() -> None:
     for obj_dir in sorted([d for d in objects_root.iterdir() if d.is_dir()]):
         name = obj_dir.name
         if name not in categories:
-            # Ignore helper folders (e.g. objects/fluxoutput) that are not real scene objects.
             print(f"[Warn] Skip unknown object dir not in config: {name}")
             continue
         category = categories.get(name, "")
@@ -207,7 +205,6 @@ def main() -> None:
     if not objects:
         raise RuntimeError("No objects found for physics projection")
 
-    # Orient plane normal so most static points are above
     def collect_world_points(filter_static: bool) -> np.ndarray:
         pts = []
         for obj in objects:
@@ -221,16 +218,13 @@ def main() -> None:
         return np.vstack(pts)
 
     static_pts = collect_world_points(True)
-    # Keep plane normal from alignment as source-of-truth to avoid accidental sign flips.
 
-    # Adjust plane offset
     if args.plane_z in ("minz", "static_minz"):
         pts = static_pts if args.plane_z == "static_minz" and static_pts.shape[0] > 0 else collect_world_points(False)
         if pts.shape[0] > 0:
             min_dist = float(np.min(pts @ n + d))
             d = d - min_dist
 
-    # Auto epsilon and max_drop
     all_pts = collect_world_points(False)
     if all_pts.shape[0] == 0:
         raise RuntimeError("Failed to compute scene bbox for auto thresholds")
@@ -253,7 +247,6 @@ def main() -> None:
     pose_out: Dict[str, Dict[str, List[List[float]]]] = {obj["name"]: {} for obj in objects}
 
     for f in range(num_frames):
-        # initialize world transforms
         w_T: Dict[str, np.ndarray] = {}
         for obj in objects:
             pose = _nearest_pose(f, obj["pose_map"], obj["frame_ids"])
@@ -261,7 +254,6 @@ def main() -> None:
 
         iters = max(1, int(args.iters))
         for _ in range(iters):
-            # order by current bottom distance to plane (lower first)
             order = []
             for obj in objects:
                 verts_w = _transform_points(w_T[obj["name"]], obj["verts"])

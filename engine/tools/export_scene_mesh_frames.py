@@ -227,12 +227,11 @@ def main() -> None:
     if not result_npz.exists():
         raise FileNotFoundError(result_npz)
     data = np.load(result_npz)
-    extrinsics = data["extrinsics"]  # world->camera
+    extrinsics = data["extrinsics"]
     num_frames = int(extrinsics.shape[0])
     if args.max_frames > 0:
         num_frames = min(num_frames, int(args.max_frames))
 
-    # Static/rigid objects from run_dir/objects
     rigid_objects: List[Dict[str, object]] = []
     objects_root = run_dir / "objects"
     if objects_root.exists():
@@ -270,7 +269,6 @@ def main() -> None:
                 }
             )
 
-    # Deform objects from manifest
     deform_objects: List[Dict[str, object]] = []
     if args.deform_root is not None:
         deform_root = args.deform_root.resolve()
@@ -319,11 +317,9 @@ def main() -> None:
         meshes_frame: List[trimesh.Trimesh] = []
         frame_info = {"rigid": [], "deform": []}
 
-        # Static/rigid composition
         for robj in rigid_objects:
             visible_frames = robj.get("visible_frames")
             if visible_frames is not None and frame not in visible_frames:
-                # Strict mask-gated render: render this object only on frames with foreground mask.
                 continue
             pose_map = robj["pose_map"]
             pose_ids = robj["pose_ids"]
@@ -338,7 +334,6 @@ def main() -> None:
             meshes_frame.append(mesh_obj)
             frame_info["rigid"].append({"name": robj["name"], "pose_frame": int(pf)})
 
-        # Deform world meshes (already world, only optional alignment)
         for dobj in deform_objects:
             visible_frames = dobj.get("visible_frames")
             if visible_frames is not None and frame not in visible_frames:

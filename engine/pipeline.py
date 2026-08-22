@@ -29,7 +29,7 @@ class Motion324Config:
 class PipelineObject:
     name: str
     masks_dir: Path
-    category: str = "static"  # static | rigid | deform
+    category: str = "static"
     is_occluded: bool = False
     seed: Optional[int] = None
     anchor_frame: Optional[int] = None
@@ -44,7 +44,7 @@ class PipelineConfig:
     objects: List[PipelineObject]
     output_root: Path = Path("temp_local")
     mask_glob: str = "frame_*.png"
-    tracker_mask_mode: str = "none"  # none | static | all
+    tracker_mask_mode: str = "none"
     motion324: Motion324Config = field(default_factory=Motion324Config)
 
 
@@ -140,9 +140,6 @@ def _blank_mask_for_frame(masks_dir: Path, shape: tuple[int, int], frame_id: int
 
 
 def _looks_like_sparse_manual_masks(frame_ids: Sequence[int], num_frames: int) -> bool:
-    # Manual click segmentation stores only user-confirmed keyframe masks. In that
-    # case, propagating the nearest mask to every sampled frame makes absent
-    # objects appear before/after they are visible.
     return len(frame_ids) < max(3, num_frames // 2)
 
 

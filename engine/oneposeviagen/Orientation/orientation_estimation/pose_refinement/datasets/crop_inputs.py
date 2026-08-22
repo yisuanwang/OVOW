@@ -5,7 +5,7 @@ import rembg
 import kiui
 from kiui.op import recenter
 
-path = "/data2/yclu/foundationpose/inputs/gso_30/alarm/rgb/alarm.png"
+path = "/path/to/foundationpose/inputs/gso_30/alarm/rgb/alarm.png"
 
 bg_remover = rembg.new_session()
 input_image = Image.open(path)

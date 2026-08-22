@@ -271,7 +271,6 @@ def save_scene_json(
     mask_dir_name: str = "masks",
 ) -> Path:
     scene_json_path = scene_dir / "scene.json"
-    # 给每个 object 生成默认 mask 路径（后续 SAM2 会写入/覆盖）
     for obj in objects:
         obj["mask"] = f"{mask_dir_name}/{obj['id']}.png"
 
@@ -356,7 +355,6 @@ def main() -> None:
     )
 
     args = parser.parse_args()
-    # 解析场景列表
     scene_dirs: List[Path] = []
     if args.scene_dir:
         scene_dirs = [args.scene_dir.resolve()]

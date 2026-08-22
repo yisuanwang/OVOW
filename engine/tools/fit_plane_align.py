@@ -225,7 +225,7 @@ def _collect_static_mesh_points(
     if not result_npz.exists():
         raise FileNotFoundError(result_npz)
     data = np.load(result_npz)
-    extrinsics = data["extrinsics"]  # world->camera
+    extrinsics = data["extrinsics"]
 
     points: List[np.ndarray] = []
     objects_root = run_dir / "objects"
@@ -370,7 +370,6 @@ def _maybe_flip_normal_by_camera_up(
         ys.append(float(n_cam[1]))
 
     median_y = float(np.median(np.asarray(ys, dtype=np.float32)))
-    # OpenCV camera coords: +Y points down in image, so upward normal should have y < 0.
     if median_y > 0.0:
         return -n, -float(d), median_y, True
     return n, d, median_y, False
@@ -429,7 +428,6 @@ def _maybe_flip_normal_by_object_region(
             cx, cy, area = _load_mask_centroid(mask_path)
             if area <= 0:
                 continue
-            # Use sqrt(area) so one large support mask does not dominate the vote.
             weight = float(np.sqrt(area))
             signed_side = float(line[0] * cx + line[1] * cy + line[2])
             frame_score += weight * signed_side

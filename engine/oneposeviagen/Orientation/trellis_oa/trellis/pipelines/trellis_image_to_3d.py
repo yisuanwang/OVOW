@@ -74,7 +74,7 @@ class TrellisImageTo3DPipeline(Pipeline):
         # load from github
         dinov2_model = torch.hub.load('facebookresearch/dinov2', name, pretrained=True)
         # load from local path
-        # dinov2_model = torch.hub.load('/data2/yclu/orientation_matters/checkpoints/orientation_estimation/pose_selection/facebookresearch_dinov2_main', name, pretrained=True, source='local')
+        # dinov2_model = torch.hub.load('/path/to/orientation_matters/checkpoints/orientation_estimation/pose_selection/facebookresearch_dinov2_main', name, pretrained=True, source='local')
         dinov2_model.eval()
         self.models['image_cond_model'] = dinov2_model
         transform = transforms.Compose([

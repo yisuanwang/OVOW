@@ -1,36 +1,20 @@
 import sys
 import os
 
-# ---------------------------------------------------------
-# 1. 动态挂载所有子模块路径 (根据你的 ls 结果定制)
-# ---------------------------------------------------------
 current_dir = os.path.dirname(os.path.abspath(__file__))
 
-# 定义所有需要挂载的子目录
-# key 是目录名，value 是注释说明
 submodule_paths = [
-    # 解决 from models.SpaTrackV2... 
-    # (SpaTrackerV2 文件夹下才有 models)
     os.path.join(current_dir, "oneposeviagen", "SpaTrackerV2"),
     
-    # 解决 from sam2... 
-    # (sam2 源码通常在 SAM2-in-video 目录下)
     os.path.join(current_dir, "oneposeviagen", "SAM2-in-video"),
     
-    # 解决 from amodal3r... 
-    # (amodal3r 源码在 Amodal3R 目录下)
     os.path.join(current_dir, "oneposeviagen", "Amodal3R"),
     
-    # 解决 from fpose... 
-    # (fpose 源码在 fpose 目录下)
     os.path.join(current_dir, "oneposeviagen", "fpose"),
 
-    # 解决 from trellis... 
-    # (trellis 包直接位于 oneposeviagen 下，所以要把 oneposeviagen 加入路径)
     os.path.join(current_dir, "oneposeviagen", "trellis"),
 ]
 
-# 循环添加路径
 for lib_path in submodule_paths:
     if os.path.exists(lib_path):
         if lib_path not in sys.path:
@@ -43,9 +27,7 @@ for lib_path in submodule_paths:
 os.environ['GRADIO_FRPC_BINARY'] = '@HOME@/.cache/huggingface/gradio/frpc/frpc_linux_amd64_v0.3'
 os.environ['TORCH_HOME'] = '@HOME@/.cache/torch'
 import torch
-os.environ['TORCH_CUDA_ARCH_LIST'] = '.'.join(map(str,torch.cuda.get_device_capability())) #=''
-# os.environ['TORCH_CUDA_ARCH_LIST'] = '.'.join(map(str,torch.cuda.get_device_capability())) #=''
-#os.environ['TORCH_CUDA_ARCH_LIST']='9.0'
+os.environ['TORCH_CUDA_ARCH_LIST'] = '.'.join(map(str,torch.cuda.get_device_capability()))
 os.environ['ATTN_BACKEND'] = 'xformers'
 os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
 import gradio as gr
@@ -73,7 +55,6 @@ from typing import List, Tuple, Union, Optional
 try:
     import spaces   
 except ImportError:
-    # Fallback for local development
     def spaces(func):
         return func
 import torch
@@ -98,11 +79,9 @@ from fpose.recover_scale import recover_scale
 from oneposeviagen.scripts.estimate_poses import estimate_poses
 from oneposeviagen.scripts.render_normals import render_high_model_to_normal_video
 
-# Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Import custom modules with error handling
 try:
     from app_3rd.sam_utils.inference import SamPredictor, get_sam_predictor, run_inference
     from app_3rd.spatrack_utils.infer_track import get_tracker_predictor, run_tracker, get_points_on_a_grid
@@ -110,17 +89,15 @@ except ImportError as e:
     logger.error(f"Failed to import custom modules: {e}")
     raise
 
-# Constants
 MAX_FRAMES_OFFLINE = 50
 MAX_FRAMES_ONLINE = 300
 VIDEO_FPS = 10
 MAX_SEED = np.iinfo(np.int32).max
 
-COLORS = [(0, 0, 255), (0, 255, 255)]  # BGR: Red for negative, Yellow for positive
-MARKERS = [1, 5]  # Cross for negative, Star for positive
+COLORS = [(0, 0, 255), (0, 255, 255)]
+MARKERS = [1, 5]
 MARKER_SIZE = 8
 
-# Thread pool for delayed deletion
 thread_pool_executor = ThreadPoolExecutor(max_workers=2)
 
 def delete_later(path: Union[str, os.PathLike], delay: int = 600):
@@ -148,7 +125,7 @@ def _slugify_session_name(name: str) -> str:
 
 def create_user_temp_dir(base_name: Optional[str] = None):
     """Create a unique temporary directory for each user session"""
-    session_id = str(uuid.uuid4())[:8]  # Short unique ID
+    session_id = str(uuid.uuid4())[:8]
     slug = _slugify_session_name(base_name) if base_name else None
     dir_name = f"session_{slug}_{session_id}" if slug else f"session_{session_id}"
     temp_dir = os.path.join("temp_local", dir_name)
@@ -162,7 +139,6 @@ vggt4track_model = VGGT4Track.from_pretrained("checkpoints/OnePoseViaGen/Spatial
 vggt4track_model.eval()
 vggt4track_model = vggt4track_model.to("cuda")
 
-# Global model initialization
 print("🚀 Initializing local SpatialTrackerV2 models...")
 tracker_model_offline = Predictor.from_pretrained("checkpoints/OnePoseViaGen/SpatialTrackerV2/tracker_offline")
 tracker_model_offline.eval()
@@ -183,14 +159,12 @@ print("✅ Hi3dGen_Color models loaded successfully!")
 
 gr.set_static_paths(paths=[Path.cwd().absolute()/"_viz"]) 
 
-# @spaces.GPU
 def gpu_run_inference(predictor_arg, image, points, boxes):
     """GPU-accelerated SAM inference"""
     if predictor_arg is None:
         print("Initializing SAM predictor inside GPU function...")
         predictor_arg = get_sam_predictor(predictor=predictor)
     
-    # Ensure predictor is on GPU
     try:
         if hasattr(predictor_arg, 'model'):
             predictor_arg.model = predictor_arg.model.cuda()
@@ -217,23 +191,19 @@ def load_video_with_opencv(video_path):
         ret, frame = cap.read()
         if not ret:
             break
-        # OpenCV 默认读取为 BGR 格式，转为 RGB
         frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         frames.append(frame)
 
     cap.release()
 
-    # 转为 Tensor: (T, H, W, C) -> (T, C, H, W)
     video_array = np.stack(frames)
-    video_tensor = torch.from_numpy(video_array).permute(0, 3, 1, 2).float()  # (T, C, H, W)
+    video_tensor = torch.from_numpy(video_array).permute(0, 3, 1, 2).float()
 
     return video_tensor
 
 def process_tensor(video_path, fps):
-    # import decord
     import torchvision.transforms as T
     video_tensor = load_video_with_opencv(video_path)
-    # Resize to ensure minimum side is 336
     h, w = video_tensor.shape[2:]
     scale = 336 / min(h, w)
     if scale < 1:
@@ -242,12 +212,9 @@ def process_tensor(video_path, fps):
     
     video_tensor = video_tensor[::fps].float()[:MAX_FRAMES_OFFLINE]
     
-    # Move to GPU
     video_tensor = video_tensor.cuda()
     print(f"Video tensor shape: {video_tensor.shape}, device: {video_tensor.device}")
 
-    # run vggt 
-    # process the image tensor
     video_tensor = preprocess_image(video_tensor)[None]
     return video_tensor
 
@@ -263,20 +230,16 @@ def process_and_save_rgb(video_path, user_temp_dir, fps):
         filename = f"{i:06d}.jpg"
         filepath = os.path.join(output_dir, filename)
 
-        # Normalize if needed (assuming input is in [0, 1])
         if img_tensor.max() <= 1.0:
             img_tensor = img_tensor.clamp(0, 1)
         else:
             img_tensor = (img_tensor - img_tensor.min()) / (img_tensor.max() - img_tensor.min())
 
-        # Save using torchvision's save_image
         save_image(img_tensor, filepath)
 
-# @spaces.GPU
 def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, grid_size, vo_points, fps, mode="offline"):
     """GPU-accelerated tracking"""
     import torchvision.transforms as T
-    # import decord
     
     if tracker_model_arg is None or tracker_viser_arg is None:
         print("Initializing tracker models inside GPU function...")
@@ -289,7 +252,6 @@ def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, 
             tracker_model_arg, tracker_viser_arg = get_tracker_predictor(out_dir, vo_points=vo_points,
                                                                          tracker_model=tracker_model_online.cuda())
     
-    # Setup paths
     video_path = os.path.join(temp_dir, f"{video_name}.mp4")
     mask_path = os.path.join(temp_dir, f"{video_name}.png")
     out_dir = os.path.join(temp_dir, "results")
@@ -302,11 +264,8 @@ def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, 
     extrs = None
     data_npz_load = {}
 
-    # run vggt 
-    # process the image tensor
     with torch.no_grad():
         with torch.cuda.amp.autocast(dtype=torch.bfloat16):
-            # Predict attributes including cameras, depth maps, and point maps.
             predictions = vggt4track_model(video_tensor.cuda()/255)
             extrinsic, intrinsic = predictions["poses_pred"], predictions["intrs"]
             depth_map, depth_conf = predictions["points_map"][..., 2], predictions["unc_metric"]
@@ -316,10 +275,7 @@ def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, 
     extrs = extrinsic.squeeze().cpu().numpy()
     intrs = intrinsic.squeeze().cpu().numpy()
     video_tensor = video_tensor.squeeze()
-    #NOTE: 20% of the depth is not reliable
-    # threshold = depth_conf.squeeze()[0].view(-1).quantile(0.6).item()
     unc_metric = depth_conf.squeeze().cpu().numpy() > 0.5
-    # Load and process mask
     if os.path.exists(mask_path):
         mask = cv2.imread(mask_path)
         mask = cv2.resize(mask, (video_tensor.shape[3], video_tensor.shape[2]))
@@ -328,11 +284,9 @@ def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, 
         mask = np.ones_like(video_tensor[0,0].cpu().numpy())>0
         grid_size = 10
 
-    # Get frame dimensions and create grid points
     frame_H, frame_W = video_tensor.shape[2:]
     grid_pts = get_points_on_a_grid(grid_size, (frame_H, frame_W), device="cuda")
     
-    # Sample mask values at grid points and filter
     if os.path.exists(mask_path):
         grid_pts_int = grid_pts[0].long()
         mask_values = mask[grid_pts_int.cpu()[...,1], grid_pts_int.cpu()[...,0]]
@@ -340,7 +294,6 @@ def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, 
     
     query_xyt = torch.cat([torch.zeros_like(grid_pts[:, :, :1]), grid_pts], dim=2)[0].cpu().numpy()
     print(f"Query points shape: {query_xyt.shape}")
-    # Run model inference
     with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
         (
             c2w_traj, intrs, point_map, conf_depth,
@@ -352,7 +305,6 @@ def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, 
                             query_no_BA=True, fixed_cam=False, stage=1, unc_metric=unc_metric,
                             support_frame=len(video_tensor)-1, replace_ratio=0.2)
 
-        # Resize results to avoid large I/O
         max_size = 518
         h, w = video.shape[2:]
         scale = min(max_size / h, max_size / w)
@@ -365,12 +317,10 @@ def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, 
             intrs[:,:2,:] = intrs[:,:2,:] * scale
             conf_depth = T.Resize((new_h, new_w))(conf_depth)
         
-        # Visualize tracks
         tracker_viser_arg.visualize(video=video[None],
                         tracks=track2d_pred[None][...,:2],
                         visibility=vis_pred[None],filename="test")
                         
-        # Save in tapip3d format
         data_npz_load["coords"] = (torch.einsum("tij,tnj->tni", c2w_traj[:,:3,:3].cpu(), track3d_pred[:,:,:3].cpu()) + c2w_traj[:,:3,3][:,None,:].cpu()).numpy()
         data_npz_load["extrinsics"] = torch.inverse(c2w_traj).cpu().numpy()
         data_npz_load["intrinsics"] = intrs.cpu().numpy()
@@ -391,7 +341,7 @@ def gpu_run_tracker(tracker_model_arg, tracker_viser_arg, temp_dir, video_name, 
 
         intrinsic_file_path = os.path.join(temp_dir, 'intrinsics.json')
         intrinsics_dict = {
-        str(frame_id): data_npz_load["intrinsics"][frame_id].tolist()  # 转为 list 才能被 json 序列化
+        str(frame_id): data_npz_load["intrinsics"][frame_id].tolist()
         for frame_id in range(len(data_npz_load["intrinsics"]))
         }
         with open(intrinsic_file_path, 'w') as f:
@@ -574,7 +524,6 @@ def handle_video_upload(video, fps):
                 gr.update(value=756), 
                 gr.update(value=3), {})
     
-    # Derive video name and session directory
     if isinstance(video, str):
         video_name = get_video_name(video)
     else:
@@ -582,7 +531,6 @@ def handle_video_upload(video, fps):
         video_name = get_video_name(video_basename)
     user_temp_dir = create_user_temp_dir(video_name)
     
-    # Copy or save upload to session directory
     video_path = os.path.join(user_temp_dir, f"{video_name}.mp4")
     if isinstance(video, str):
         shutil.copy(video, video_path)
@@ -592,7 +540,6 @@ def handle_video_upload(video, fps):
 
     print(f"📁 Video saved to: {video_path}")
     
-    # Extract first frame
     frame = extract_first_frame(video_path)
     if frame is None:
         return (None, None, [], 
@@ -600,13 +547,11 @@ def handle_video_upload(video, fps):
                 gr.update(value=756), 
                 gr.update(value=3))
     
-    # Resize frame to have minimum side length of 336
     h, w = frame.shape[:2]
     scale = 336 / min(h, w)
     new_h, new_w = int(h * scale)//2*2, int(w * scale)//2*2
     frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
     
-    # Store frame data with temp directory info
     frame_data = {
         'data': numpy_to_base64(frame),
         'shape': frame.shape,
@@ -618,7 +563,6 @@ def handle_video_upload(video, fps):
 
     process_and_save_rgb(video_path, user_temp_dir, fps)
     
-    # Get video-specific settings
     print(f"🎬 Video path: '{video}' -> Video name: '{video_name}'")
     grid_size_val, vo_points_val, fps_val = get_video_settings(video_name)
     print(f"🎬 Video settings for '{video_name}': grid_size={grid_size_val}, vo_points={vo_points_val}, fps={fps_val}")
@@ -662,19 +606,16 @@ def select_point(original_img: str, sel_pix: list, evt: gr.SelectData, objects):
         return None, []
     
     try:
-        # Convert stored image data back to numpy array
         frame_data = json.loads(original_img)
         original_img_array = base64_to_numpy(frame_data['data'], frame_data['shape'], frame_data['dtype'])
         temp_dir = frame_data.get('temp_dir', 'temp_local')
         video_name = frame_data.get('video_name', 'video')
         
-        # Create a display image for visualization
         display_img = original_img_array.copy()
         new_sel_pix = sel_pix.copy() if sel_pix else []
         new_sel_pix.append((evt.index, 1 if point_type == 'positive_point' else 0))
         
         print(f"🎯 Running SAM inference for point: {evt.index}, type: {point_type}")
-        # Run SAM inference
         o_masks = gpu_run_inference(None, original_img_array, new_sel_pix, [])
         processed_masks = []
         for mask_data, score in (o_masks or []):
@@ -682,22 +623,18 @@ def select_point(original_img: str, sel_pix: list, evt: gr.SelectData, objects):
             processed_masks.append((mask_np, score))
         o_masks = processed_masks
         
-        # Draw points on display image
         for point, label in new_sel_pix:
             cv2.drawMarker(display_img, point, COLORS[label], markerType=MARKERS[label], markerSize=MARKER_SIZE, thickness=2)
         
-        # Draw mask overlay on display image
         if o_masks:
             mask = o_masks[0][0]
             overlay = display_img.copy()
-            overlay[mask.squeeze()!=0] = [20, 60, 200]  # Light blue
+            overlay[mask.squeeze()!=0] = [20, 60, 200]
             display_img = cv2.addWeighted(overlay, 0.6, display_img, 0.4, 0)
             
-            # Save mask for tracking
             save_masks(o_masks, video_name, temp_dir)
             print(f"✅ Mask saved for video: {video_name}")
 
-            # 立刻生成并保存抠好背景的彩色图，便于立即查看/调试
             try:
                 rgb_dir = os.path.join(temp_dir, "rgb")
                 rgb_names = [p for p in os.listdir(rgb_dir) if p.endswith(".jpg")]
@@ -743,7 +680,6 @@ def transform_point(point, original_size, target_size=518, mode="crop", keep_rat
     x, y = point
     
     if mode == "pad":
-        # Calculate new dimensions after padding
         if W >= H:
             new_W = target_size
             new_H = round(H * (new_W / W) / 14) * 14
@@ -751,14 +687,11 @@ def transform_point(point, original_size, target_size=518, mode="crop", keep_rat
             new_H = target_size
             new_W = round(W * (new_H / H) / 14) * 14
             
-        # Calculate scale factors
         scale_x = new_W / W
         scale_y = new_H / H
         
-        # Apply scaling
         x_new, y_new = x * scale_x, y * scale_y
         
-        # Calculate padding and adjust coordinates accordingly
         h_padding = target_size - new_H
         w_padding = target_size - new_W
         pad_top = h_padding // 2
@@ -767,18 +700,14 @@ def transform_point(point, original_size, target_size=518, mode="crop", keep_rat
         return x_new + pad_left, y_new + pad_top
     
     elif mode == "crop":
-        # Calculate new dimensions after cropping
         new_W = target_size
         new_H = round(H * (new_W / W) / 14) * 14
         
-        # Calculate scale factors
         scale_x = new_W / W
         scale_y = new_H / H
         
-        # Apply scaling
         x_new, y_new = x * scale_x, y * scale_y
         
-        # If keep_ratio is False and height exceeds target size, adjust y coordinate
         if not keep_ratio and new_H > target_size:
             start_y = (new_H - target_size) // 2
             y_new -= start_y
@@ -795,7 +724,6 @@ def segment_video(objects, original_image_state, fps=VIDEO_FPS):
     inference_state = predictor_sam.init_state(video_path=rgb_dir)
     predictor_sam.reset_state(inference_state)
 
-    # Initial annotation for each object
     for obj_id, obj_data in objects.items():
         obj_data["new_points"] = []
         for point in obj_data["points"]:
@@ -833,21 +761,17 @@ def segment_video(objects, original_image_state, fps=VIDEO_FPS):
         overlay_frame = frame.copy()
 
         for i, out_obj_id in enumerate(out_obj_ids):
-            mask = (out_mask_logits[i] > 0.0).cpu().numpy().squeeze()  # boolean mask
+            mask = (out_mask_logits[i] > 0.0).cpu().numpy().squeeze()
             color = np.array(objects[out_obj_id]["color"]) * 255
 
-            # === 新增：保存为黑白二值图 ===
-            binary_mask = np.zeros(frame.shape[:2], dtype=np.uint8)  # 黑色背景
-            binary_mask[mask] = 255  # 白色前景（物体）
+            binary_mask = np.zeros(frame.shape[:2], dtype=np.uint8)
+            binary_mask[mask] = 255
 
-            # 保存为 PNG 格式，保留透明通道或仅灰度
             mask_filename = os.path.join(obj_mask_dir, f"{out_frame_idx:06d}.png")
             cv2.imwrite(mask_filename, binary_mask)
 
-            # For output video with overlay
             overlay_frame[mask] = overlay_frame[mask] * 0.5 + color * 0.5
 
-            # For individual object videos
             object_frame = np.zeros_like(frame)
             object_frame[mask] = frame[mask]
             object_writers[out_obj_id].write(object_frame)
@@ -886,18 +810,14 @@ def reset_points(original_img: str, sel_pix):
         return None, []
     
     try:
-        # Convert stored image data back to numpy array
         frame_data = json.loads(original_img)
         original_img_array = base64_to_numpy(frame_data['data'], frame_data['shape'], frame_data['dtype'])
         temp_dir = frame_data.get('temp_dir', 'temp_local')
         
-        # Create a display image (just the original image)
         display_img = original_img_array.copy()
         
-        # Clear all points
         new_sel_pix = []
         
-        # Clear any existing masks
         for mask_file in glob.glob(os.path.join(temp_dir, "*.png")):
             try:
                 os.remove(mask_file)
@@ -947,7 +867,6 @@ def estimate_depth_intrinsic(grid_size, vo_points, fps, original_image_state, pr
         raise gr.Error("❌ 状态为空：请先上传视频并完成分割")
     
     try:
-        # Get user's temp directory from stored frame data
         frame_data = json.loads(original_image_state)
         temp_dir = frame_data.get('temp_dir', 'temp_local')
         video_name = frame_data.get('video_name', 'video')
@@ -955,13 +874,11 @@ def estimate_depth_intrinsic(grid_size, vo_points, fps, original_image_state, pr
         print(f"🚀 Starting tracking for video: {video_name}")
         print(f"📊 Parameters: grid_size={grid_size}, vo_points={vo_points}, fps={fps}, mode={processing_mode}")
         
-        # Check for mask files
         video_files = glob.glob(os.path.join(temp_dir, "*.mp4"))
         
         if not video_files:
             raise gr.Error("❌ 未找到视频文件（请先上传视频并完成分割步骤）")
         
-        # Run tracker
         print(f"🎯 Running tracker in {processing_mode} mode...")
         out_dir = os.path.join(temp_dir, "results")
         os.makedirs(out_dir, exist_ok=True)
@@ -1001,23 +918,18 @@ def convert_depth_images_to_video(file_paths, output_video_path, fps=30):
     :param fps: 输出视频的帧率
     """
 
-    # 检查文件是否存在
     if not file_paths:
         raise ValueError("file_paths 为空，请检查输入路径")
 
-    # 假设所有图像大小相同，读取第一张图像获取尺寸
     first_image = cv2.imread(file_paths[0], cv2.IMREAD_UNCHANGED)
     if first_image is None:
         raise ValueError("Error loading the first image.")
 
     height, width = first_image.shape
 
-    # 定义视频写入器
-    fourcc = cv2.VideoWriter_fourcc(*'mp4v')  # 使用 mp4 编码
+    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
     video_writer = cv2.VideoWriter(output_video_path, fourcc, fps, (width, height), isColor=True)
 
-    # 获取全局最小最大值（可选），或逐帧归一化
-    # 如果你希望每帧独立归一化，就注释掉下面两行并放在循环内
     all_depths = []
     for file in file_paths:
         img = cv2.imread(file, cv2.IMREAD_UNCHANGED)
@@ -1028,18 +940,13 @@ def convert_depth_images_to_video(file_paths, output_video_path, fps=30):
 
     print(f"Global min/max depth values: {min_val}, {max_val}")
 
-    # 遍历所有图像文件路径
-    for depth_image in all_depths:  # 可以避免重复加载
-        # 归一化到 0~255
+    for depth_image in all_depths:
         depth_normalized = cv2.normalize(depth_image, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
 
-        # 转换为三通道图像
         depth_image_3ch = cv2.cvtColor(depth_normalized, cv2.COLOR_GRAY2BGR)
 
-        # 写入视频帧
         video_writer.write(depth_image_3ch)
 
-    # 释放视频写入器
     video_writer.release()
 
 def launch_viz(original_image_state):
@@ -1048,14 +955,12 @@ def launch_viz(original_image_state):
         return None, None, None
     
     try:
-        # Get user's temp directory from stored frame data
         frame_data = json.loads(original_image_state)
         temp_dir = frame_data.get('temp_dir', 'temp_local')
 
         out_dir = os.path.join(temp_dir, "results")
         os.makedirs(out_dir, exist_ok=True)
 
-        # Process results
         npz_path = os.path.join(out_dir, "result.npz")
         track2d_video = os.path.join(out_dir, "test_pred_track.mp4")
         
@@ -1063,7 +968,6 @@ def launch_viz(original_image_state):
             print("📊 Processing 6D visualization...")
             html_path = process_point_cloud_data(npz_path)
             
-            # Create iframe HTML
             iframe_html = f"""
             <div style='border: 3px solid #667eea; border-radius: 10px; 
                         background: #f8f9ff; height: 650px; width: 100%;
@@ -1097,48 +1001,37 @@ def generate_final_mask(seg_path, depth_path, out_path, area_threshold=100, max_
     :param max_iter: 遮挡物mask膨胀最大迭代次数
     """
     seg = cv2.imread(seg_path, cv2.IMREAD_GRAYSCALE)
-    depth = cv2.imread(depth_path, cv2.IMREAD_UNCHANGED)  # 保证读取原始深度
+    depth = cv2.imread(depth_path, cv2.IMREAD_UNCHANGED)
 
-    # 2. 提取物体区域的最小深度（排除噪声，取90%分位数）
     object_mask = seg > 128
     object_depths = depth[object_mask]
-    min_depth = np.percentile(object_depths, 90)  # 90%分位数，排除极小噪声
+    min_depth = np.percentile(object_depths, 90)
 
-    # 3. 找到比min_depth更小的区域（即更靠近相机的区域）
     occluder_mask = (depth < min_depth) & (~object_mask)
 
-    # 4. 腐蚀操作，消除噪声
     kernel = np.ones((3, 3), np.uint8)
     occluder_mask = cv2.erode(occluder_mask.astype(np.uint8), kernel, iterations=1)
 
-    # 5. 只保留物体bounding box内的遮挡区域
     x, y, w, h = cv2.boundingRect(object_mask.astype(np.uint8))
     occluder_mask_bbox = np.zeros_like(occluder_mask)
     occluder_mask_bbox[y:y+h, x:x+w] = occluder_mask[y:y+h, x:x+w]
 
-    # 6. 连通域分析，只保留面积大于阈值的遮挡区域
     num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(occluder_mask_bbox, connectivity=8)
     filtered_mask = np.zeros_like(occluder_mask_bbox)
-    for i in range(1, num_labels):  # 0是背景
+    for i in range(1, num_labels):
         if stats[i, cv2.CC_STAT_AREA] >= area_threshold:
             filtered_mask[labels == i] = 1
 
-    # 7. 填充遮挡物mask与物体mask之间的间隙
-    # 方法：膨胀遮挡物mask，直到与物体mask相连
     dilated_occluder = filtered_mask.copy()
     for i in range(max_iter):
-        # 判断是否已经相连
         overlap = (dilated_occluder > 0) & (object_mask > 0)
         if np.any(overlap):
             break
         dilated_occluder = cv2.dilate(dilated_occluder, kernel, iterations=1)
 
-    # 只保留膨胀后新增加的部分（即原本的间隙）
     gap_mask = (dilated_occluder > 0) & (~filtered_mask.astype(bool)) & (~object_mask)
-    # 将间隙区域也视为遮挡物
     filtered_mask[gap_mask] = 1
 
-    # 8. 生成最终mask：白色255为背景，灰色188为物体，黑色0为遮挡物
     final_mask = np.ones_like(seg, dtype=np.uint8) * 255
     final_mask[object_mask] = 188
     final_mask[filtered_mask > 0] = 0
@@ -1169,21 +1062,17 @@ def generate_model_and_rescale_model(original_image_state, seed, randomize_seed,
     model_dir = os.path.join(temp_dir, 'model')
     os.makedirs(model_dir, exist_ok=True)
 
-    # rgb_image = mask_image(rgb_names[0], mask_names[0])
-    # rgb_image = upscale_image_if_needed(rgb_image)
     
     rgb_image = Image.open(rgb_names[0])
     if is_occluded:
         final_mask = generate_final_mask(mask_names[0], depth_names[0], model_dir, area_threshold=100, max_iter=50)
     else:
-        # 读取原始mask，黑色变为白色，白色变为灰色（188），输出单通道图
         mask_img = cv2.imread(mask_names[0], cv2.IMREAD_GRAYSCALE)
-        final_mask = np.ones_like(mask_img, dtype=np.uint8) * 255  # 全部先设为白色
-        final_mask[mask_img > 127] = 188  # 原mask白色区域变为灰色188
+        final_mask = np.ones_like(mask_img, dtype=np.uint8) * 255
+        final_mask[mask_img > 127] = 188
         final_mask = Image.fromarray(final_mask)
         rgb_image = mask_image(rgb_names[0], mask_names[0])
 
-    # 额外保存供调试/查看的输入彩色图
     rgb_image.save(os.path.join(model_dir, 'rgb_image.png'))
     final_mask.save(os.path.join(model_dir, 'final_mask.png'))
     
@@ -1201,7 +1090,6 @@ def mask_image(rgb_path, mask_path) -> Image.Image:
     """
     Preprocess the input image.
     """
-    # 将输入图像转换为numpy数组
     input = Image.open(rgb_path)
     input_np = np.array(input)
     
@@ -1211,31 +1099,24 @@ def mask_image(rgb_path, mask_path) -> Image.Image:
         if not np.all(alpha == 255):
             has_alpha = True
     
-    # 使用alpha通道或者移除背景
     if has_alpha:
         output = input
     else:
         input = input.convert('RGB')
         
-        # 假设我们已经有了对应的单通道mask图像
         mask_img = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
         _, mask_binary = cv2.threshold(mask_img, 1, 255, cv2.THRESH_BINARY)
 
-        # 若掩码尺寸与图像尺寸不一致，先缩放以避免 OpenCV 断言失败
-        # input.size -> (W, H)，mask_binary.shape -> (H, W)
         if mask_binary.shape[::-1] != input.size:
             mask_binary = cv2.resize(mask_binary, input.size, interpolation=cv2.INTER_NEAREST)
         mask_binary = mask_binary.astype(np.uint8)
         
-        # 应用掩码
         rgb_img = cv2.cvtColor(np.array(input), cv2.COLOR_RGB2BGR)
         result_img = cv2.bitwise_and(rgb_img, rgb_img, mask=mask_binary)
         
-        # 转换回PIL Image格式
         result_img_pil = Image.fromarray(cv2.cvtColor(result_img, cv2.COLOR_BGR2RGB))
         output = result_img_pil
         
-    # 计算alpha通道或mask的有效区域
     output_np = np.array(output)
     if output.mode == 'RGBA':
         alpha = output_np[:, :, 3]
@@ -1253,7 +1134,7 @@ def mask_image(rgb_path, mask_path) -> Image.Image:
     output = output.crop(bbox)  # type: ignore
     output = output.resize((518, 518), Image.LANCZOS)
     output_np = np.array(output).astype(np.float32) / 255
-    if output_np.shape[2] == 4:  # 如果是带alpha通道的图像
+    if output_np.shape[2] == 4:
         output_np = output_np[:, :, :3] * output_np[:, :, 3:4]
     output = Image.fromarray((output_np * 255).astype(np.uint8))
     return output
@@ -1272,7 +1153,6 @@ def generate_3d(image: Image.Image, mask, temp_dir,
             [mask],
             seed=seed,
             formats=["mesh", "gaussian"],
-            # preprocess_image=True,
             sparse_structure_sampler_params={
                 "steps": ss_sampling_steps,
                 "cfg_strength": ss_guidance_strength,
@@ -1285,19 +1165,13 @@ def generate_3d(image: Image.Image, mask, temp_dir,
         generated_mesh = outputs['mesh'][0]
         generated_gs = outputs['gaussian'][0]
             
-        # Save video and mesh
         model_dir = os.path.join(temp_dir, 'model')
         model_middle_dir = os.path.join(model_dir, 'middle_file')
         os.makedirs(model_middle_dir, exist_ok=True)
         output_id = str(uuid.uuid4())
         video_path = f"{model_middle_dir}/{output_id}_preview.mp4"
         mesh_path = f"{model_dir}/model.{export_format}"
-        # gs_path = f"{model_middle_dir}/{output_id}.ply"
-        # slat_path = f"{model_middle_dir}/{output_id}.npz"
-        # generated_slat = outputs['slat'][0]
         
-        # save_slat(generated_slat, slat_path)
-        # Save video
         video_geo = render_utils.render_video(generated_gs, resolution=1024, num_frames=120)['color']
         imageio.mimsave(video_path, video_geo, fps=15)
         trimesh_mesh = postprocessing_utils.to_glb(generated_gs, generated_mesh, verbose=False)
@@ -1320,24 +1194,17 @@ def generate_3d(image: Image.Image, mask, temp_dir,
         generated_mesh = outputs['mesh'][0]
         generated_gs = outputs['gaussian'][0]
             
-        # Save video and mesh
         model_dir = os.path.join(temp_dir, 'model')
         model_middle_dir = os.path.join(model_dir, 'middle_file')
         os.makedirs(model_middle_dir, exist_ok=True)
         output_id = str(uuid.uuid4())
         video_path = f"{model_middle_dir}/{output_id}_preview.mp4"
         mesh_path = f"{model_dir}/model.{export_format}"
-        # gs_path = f"{model_middle_dir}/{output_id}.ply"
-        # slat_path = f"{model_middle_dir}/{output_id}.npz"
-        # generated_slat = outputs['slat'][0]
         
-        # save_slat(generated_slat, slat_path)
-        # Save video
         video_geo = render_utils_hi3dgen.render_video(generated_mesh, resolution=1024, num_frames=120)['color']
         imageio.mimsave(video_path, video_geo, fps=15)
         trimesh_mesh = postprocessing_utils_hi3dgen.to_trimesh(generated_gs, generated_mesh, verbose=False)
 
-    # 绕x轴正方向旋转90度
     R = trimesh.transformations.rotation_matrix(np.pi/2, [1,0,0])
     trimesh_mesh.apply_transform(R)
     trimesh_mesh.export(mesh_path, file_type='obj')
@@ -1370,7 +1237,6 @@ def recover_true_scale(normal_model_path: str, anchor_depth_name: list, anchor_i
 
     scaled_mesh_path = os.path.join(mid_dir, 'scaled_mesh.obj')
 
-    #recover the true scale of the model from the anchor image
     scaled_mesh, pose, final_scale = recover_scale(normal_model_path, anchor_depth_name, anchor_image_name, anchor_mask_name, intrinsic_file, 'test', mid_dir)
     scaled_mesh.export(scaled_mesh_path)
 
@@ -1394,7 +1260,6 @@ def save_slat(slat, save_path: str):
     )
 
 def estimate_query_poses(original_image_state, scaled_model_path, high_mesh_path):
-    #estimate the poses of the query images
     if original_image_state is None:
         raise gr.Error("❌ 状态为空：请先完成前序步骤（分割 + 深度 + 模型生成）")
     frame_data = json.loads(original_image_state)
@@ -1425,14 +1290,13 @@ def estimate_query_poses(original_image_state, scaled_model_path, high_mesh_path
     out_dir = os.path.join(temp_dir, "results")
     os.makedirs(out_dir, exist_ok=True)
 
-    # Process results
     npz_path = os.path.join(out_dir, "result.npz")
     poses = estimate_poses(npz_path, rgb_names, depth_names, mask_names, intrinsics, scaled_model_path, user_dir, debug=0, est_refine_iter=5)
 
     poses_file_path = os.path.join(pose_dir, 'poses.json')
 
     poses_dict = {
-        str(frame_id): poses[frame_id].tolist()  # 转为 list 才能被 json 序列化
+        str(frame_id): poses[frame_id].tolist()
         for frame_id in range(len(poses))
     }
 
@@ -1485,10 +1349,10 @@ def clear_all_with_download():
             gr.update(value=50), 
             gr.update(value=756), 
             gr.update(value=3),
-            gr.update(value="offline"),  # processing_mode
-            None,  # tracking_video_download
+            gr.update(value="offline"),
             None,
-            {}, viz_html)  # HTML download component
+            None,
+            {}, viz_html)
 
 def get_video_settings(video_name):
     """Get video-specific settings based on video name"""
@@ -1773,30 +1637,19 @@ with gr.Blocks(
     """
 ) as demo:
     
-    # Add prominent main title
     
-    # gr.Markdown("""
-    # # ✨ OnePoseviaGen
                 
-    # Welcome to [OnePoseviaGen](https://github.com/GZWSAMA/OnePoseviaGen)! This interface allows you to estimate 7D pose of any object using our model.
-    # For full information, please refer to the [official website](https://gzwsama.github.io/OnePoseviaGen.github.io/).
-    # Please cite our paper and give us a star 🌟 if you find this project useful!
     
-    # """)
     
-    # Status indicator
     
-    # Main content area - video upload left, 3D visualization right
     with gr.Row():
         with gr.Column(scale=1):
-            # Video upload section
             gr.Markdown("### 📂 Select Video")
             
-            # Define video_input here so it can be referenced in examples
             video_input = gr.Video(
                 label="Upload Video or Select Example",
                 format="mp4",
-                height=270,  # Matched height with 3D viz
+                height=270,
             )
                 
             interactive_frame = gr.Image(
@@ -1810,7 +1663,6 @@ with gr.Blocks(
             is_occluded = gr.Checkbox(label="🎭 Object is Partially Occluded", value=False)
         
         with gr.Column(scale=2):
-            # 6D Visualization - wider and taller to match left side
             with gr.Group():
                 gr.Markdown("### 🌐 6D Pose Visualization")
                 viz_html = gr.HTML(
@@ -1840,7 +1692,6 @@ with gr.Blocks(
                     elem_id="viz_container"
                 )
     
-    # Start button section - below video area
     with gr.Row():
         with gr.Column(scale=3):
             launch_btn = gr.Button("🚀 Start Pipeline Now!", variant="primary", size="lg")
@@ -1853,11 +1704,9 @@ with gr.Blocks(
         model_output = gr.Video(label="3. Generated Model", loop=True, height=150)
         pose_output = gr.Video(label="4. Pose Video", loop=True, height=150)
 
-    # Tracking parameters section
     with gr.Row(visible=False):
         gr.Markdown("### ⚙️ Parameters")
     with gr.Row(visible=False):
-        # 添加模式选择器
         with gr.Accordion(label="Tracking Settings", open=False):
             with gr.Column(scale=1):
                 processing_mode = gr.Radio(
@@ -1895,11 +1744,8 @@ with gr.Blocks(
                 slat_sampling_steps = gr.Slider(1, 50, label="Sampling Steps", value=12, step=1)
 
     with gr.Row():
-        # Traditional examples but with horizontal scroll styling
         gr.Markdown("🎨**Examples:** (scroll horizontally to see all videos)")
     with gr.Row(elem_classes=["horizontal-examples"]):
-        # Horizontal video examples with slider
-        # gr.HTML("<div style='margin-top: 5px;'></div>")
         gr.Examples(
             examples = [
                 f'{folder}/{video}' 
@@ -1911,10 +1757,9 @@ with gr.Blocks(
             fn=None,
             cache_examples=False,
             label="",
-            examples_per_page=10  # Show 6 examples per page so they can wrap to multiple rows
+            examples_per_page=10
         )
 
-    # Downloads section - hidden but still functional for local processing
     with gr.Row(visible=False):
         with gr.Column(scale=1):
             tracking_video_download = gr.File(
@@ -1929,7 +1774,6 @@ with gr.Blocks(
                 visible=False
             )
 
-    # Acknowledgments Section
     gr.HTML("""
     <div style='background: linear-gradient(135deg, #fff8e1 0%, #fffbf0 100%); 
                 border-radius: 8px; padding: 20px; margin: 15px 0; 
@@ -2009,7 +1853,6 @@ with gr.Blocks(
     </div>
     """)
 
-    # Footer
     gr.HTML("""
     <div style='text-align: center; margin: 20px 0 10px 0;'>
         <span style='font-size: 12px; color: #888; font-style: italic;'>
@@ -2018,14 +1861,12 @@ with gr.Blocks(
     </div>
     """)
 
-    # Hidden state variables
     original_image_state = gr.State(None)
     selected_points = gr.State([])
     objects = gr.State({})
     scaled_model_path = gr.State(None)
     high_mesh_path = gr.State(None)
     
-    # Event handlers
     video_input.change(
         fn=handle_video_upload,
         inputs=[video_input, fps],
@@ -2071,7 +1912,6 @@ with gr.Blocks(
         outputs=[viz_html, tracking_video_download, html_download]
     )
 
-# Launch the interface
 if __name__ == "__main__":
     print("🌟 Launching OnePoseviaGen Local Version...")
     initialize_predictor("large")
@@ -2082,5 +1922,5 @@ if __name__ == "__main__":
         share=True,
         debug=True,
         show_error=True,
-        show_api=False,   # 隐藏API信息
+        show_api=False,
     ) 

@@ -224,7 +224,6 @@ def prepare_reference_image(
         soft_mask = mask_crop.filter(ImageFilter.GaussianBlur(radius=1.2))
         ref_img = Image.composite(rgb_crop, bg, soft_mask)
 
-    # FLUX I2I may reject very small/thin crops; enforce a minimum short side.
     short_side = min(ref_img.size)
     resize_scale = 1.0
     if int(min_side) > 0 and short_side < int(min_side):

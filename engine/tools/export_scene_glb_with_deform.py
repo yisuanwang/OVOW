@@ -165,7 +165,6 @@ def main() -> None:
     if not cfg.exists():
         raise FileNotFoundError(cfg)
     if not args.blender_bin.exists():
-        # 允许裸命令名(如默认 blender):按 PATH 解析
         resolved = shutil.which(str(args.blender_bin))
         if resolved is None:
             raise FileNotFoundError(args.blender_bin)
@@ -285,9 +284,6 @@ def main() -> None:
             print("[Info] No deform GLBs found. Re-exporting base GLB via Blender for stable texture embedding.")
         _run(merge_cmd, env=env)
 
-        # Some viewers only play the first animation clip. The base rigid/static GLB and
-        # each deform GLB often contribute separate clips, so collapse everything into
-        # one clip unconditionally for viewer-friendly playback.
         merged_clip_glb = tmp_dir / "merged_single_clip.glb"
         merge_clip_cmd = [
             str(Path(sys.executable)),

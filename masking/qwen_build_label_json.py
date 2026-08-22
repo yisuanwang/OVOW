@@ -157,7 +157,6 @@ def _parse_bool(value: Any) -> Optional[bool]:
 def parse_objects_from_text(raw: str) -> List[Dict[str, Any]]:
     objects: List[Dict[str, Any]] = []
 
-    # First try to recover from JSON-like text: extract "name" and optional "num"
     name_matches = list(re.finditer(r'"name"\s*:\s*"([^"]+)"', raw, flags=re.IGNORECASE))
     if name_matches:
         for idx, m in enumerate(name_matches):
@@ -172,7 +171,6 @@ def parse_objects_from_text(raw: str) -> List[Dict[str, Any]]:
             objects.append(obj)
         return objects
 
-    # Fallback: parse line-based text
     lines = [ln.strip() for ln in raw.splitlines() if ln.strip()]
     current: Dict[str, Any] = {}
 
@@ -283,7 +281,6 @@ def run_qwen_on_image(
             print("[WARN] JSON 解析失败，已从文本解析 objects")
             items = parsed_objs
         else:
-            # 容错：JSON 被截断时，尽量从文本中提取已完整输出的 label
             m = re.search(r'"labels"\s*:\s*\[', raw)
             sub = raw[m.end():] if m else raw
             labels = re.findall(r'"([^"]+)"', sub)

@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# SAM3 常驻服务生命周期管理:start / ensure / status / stop。
-# 服务跨多次调用持久(pidfile + queue/ready 判活),实现"大批量视频只载一次 SAM3"。
-#
-#   bash sam3_server_ctl.sh start  [--gpu 6]   # 后台起服务并等就绪
-#   bash sam3_server_ctl.sh ensure [--gpu 6]   # 没在跑才起,已在跑直接返回
-#   bash sam3_server_ctl.sh status
-#   bash sam3_server_ctl.sh stop
-# 队列目录(客户端连这个):默认 /tmp/sam3_server_q,可用 SAM3_SERVER_QUEUE 覆盖。
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OVOW_ROOT="$(cd "$HERE/.." && pwd)"

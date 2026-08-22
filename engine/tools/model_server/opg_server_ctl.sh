@@ -1,24 +1,16 @@
 #!/usr/bin/env bash
-# opg 常驻服务生命周期管理:start / ensure / status / stop。
-# 服务跨多次调用持久(pidfile + queue/ready 判活),实现"大批量视频只载一次"。
-#
-#   bash opg_server_ctl.sh start  [--gpu 6]   # 后台起服务并等就绪
-#   bash opg_server_ctl.sh ensure [--gpu 6]   # 没在跑才起,已在跑直接返回
-#   bash opg_server_ctl.sh status
-#   bash opg_server_ctl.sh stop
-# 队列目录(客户端连这个):默认 /tmp/opg_server_main_q,可用 OPG_SERVER_QUEUE 覆盖。
 set -uo pipefail
 REPO="@ENGINE_DIR@"
 OPG_PY="@OPG_PY@"
 QUEUE="${OPG_SERVER_QUEUE:-/tmp/opg_server_main_q}"
 PIDFILE="$QUEUE/server.pid"
-LOGDIR="$QUEUE"   # 日志随队列目录放
+LOGDIR="$QUEUE"
 
 CMD="${1:-status}"; shift || true
 GPU=6
 while [[ $# -gt 0 ]]; do case "$1" in
   --gpu) GPU="$2"; shift 2;;
-  --backend) shift 2;;   # 兼容旧参数,已无多后端,忽略
+  --backend) shift 2;;
   *) shift;; esac; done
 
 _server_pid() {

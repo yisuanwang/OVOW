@@ -56,7 +56,7 @@ def load_image_for_models(image_path: Path, mode: str = "crop"):
         else:
             new_height = target_size
             new_width = round(width * (new_height / height) / 14) * 14
-    else:  # crop 模式
+    else:
         new_width = target_size
         new_height = round(height * (new_width / width) / 14) * 14
 
@@ -133,7 +133,6 @@ def build_joint_caption(objects: List[dict]) -> Tuple[str, List[str]]:
         if not p:
             continue
         clauses.append(p)
-    # 规范化拼接：每句末尾加句号，整体再保证末尾句号
     normalized_clauses = [normalize_phrase(c) for c in clauses]
     caption = ". ".join(normalized_clauses)
     if not caption.endswith("."):
@@ -216,7 +215,6 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    # 解析场景列表
     scene_dirs: List[Path] = []
     if args.scene_dir:
         scene_dirs = [args.scene_dir.resolve()]
@@ -226,7 +224,6 @@ def main() -> None:
     if not scene_dirs:
         raise ValueError("必须提供 --scene-dir 或 --scene-range")
 
-    # 预加载模型
     device = "cuda" if torch.cuda.is_available() else "cpu"
     gdino = load_model(
         model_config_path=str(args.gdino_config),
@@ -267,7 +264,6 @@ def main() -> None:
             print(f"[WARN] {scene_dir} objects 为空，未执行分割。")
             continue
 
-        # 读取图像
         image_tensor, image_bgr, h, w = load_image_for_models(image_path)
         if args.dump_preprocessed:
             debug_dir = scene_dir / "debug_inputs"
@@ -282,7 +278,6 @@ def main() -> None:
         print(f"\n===== 处理 {scene_dir.name} =====")
 
         if args.per_object:
-            # 逐物体模式（旧逻辑）
             for idx, obj in enumerate(objects):
                 prompt = obj.get("prompt") or obj.get("name")
                 if not prompt:
@@ -338,7 +333,6 @@ def main() -> None:
                 print(f"[OK] {prompt} -> {mask_rel}")
 
         else:
-            # 一次性 caption 模式（类似 segment.py）
             caption, clauses = build_joint_caption(objects)
             if not caption.strip():
                 print(f"[WARN] 无有效 prompt，跳过 {scene_dir}")
@@ -358,12 +352,10 @@ def main() -> None:
                 print(f"[WARN] GDINO 未检测到任何框，跳过 {scene_dir}")
                 continue
 
-            # labels 是子句文本（通常是小写后的 clause）
             norm_labels = [normalize_phrase(l) for l in labels]
             boxes = boxes * torch.tensor([w, h, w, h], device=boxes.device)
             boxes_xyxy = box_convert(boxes=boxes, in_fmt="cxcywh", out_fmt="xyxy").cpu().numpy()
 
-            # 先尝试按文本匹配；匹配不到的按顺序回填
             used = set()
             for idx, obj in enumerate(objects):
                 target = normalize_phrase(obj.get("prompt") or obj.get("name") or "")
@@ -375,7 +367,6 @@ def main() -> None:
                         match_idx = j
                         break
                 if match_idx is None:
-                    # 回退按顺序
                     for j in range(len(norm_labels)):
                         if j not in used:
                             match_idx = j

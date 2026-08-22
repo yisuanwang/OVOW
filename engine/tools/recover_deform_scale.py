@@ -10,11 +10,9 @@ from typing import Dict, Optional, Tuple, List
 import cv2
 import numpy as np
 
-# Import pipeline_core to reuse the exact legacy scale recovery path
 import sys
 
-# Ensure fpose is importable without pulling full pipeline_core (which loads large models).
-_ROOT = Path(__file__).resolve().parents[1]  # OnePoseviaGen
+_ROOT = Path(__file__).resolve().parents[1]
 _FPOSE = _ROOT / "oneposeviagen" / "fpose"
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
@@ -167,7 +165,6 @@ def _load_intrinsic(run_dir: Path, frame_id: int) -> np.ndarray:
     if isinstance(data, dict):
         key = str(frame_id)
         if key not in data:
-            # fall back to first key
             key = sorted(data.keys())[0]
         return np.asarray(data[key], dtype=np.float32)
     if isinstance(data, list) and data:
@@ -229,7 +226,6 @@ def run(args) -> None:
     mid_dir = args.output_dir / "mid_files"
     mid_dir.mkdir(parents=True, exist_ok=True)
 
-    # Ensure mask size matches rgb/depth size
     anchor_mask_original = anchor_mask
     mask_path_use = anchor_mask
     rgb_img = cv2.imread(str(anchor_rgb))
@@ -261,9 +257,6 @@ def run(args) -> None:
     if scaled_mesh_path.exists() and scaled_mesh_path != scaled_ref:
         scaled_ref.write_bytes(scaled_mesh_path.read_bytes())
 
-    # 把最后一轮成功的 PnP 位姿换算到规范 scaled_ref 坐标系，作为锚帧初始位姿保存。
-    # PnP 求解时网格已被 recover_scale 逐轮旋转/缩放；用顶点对应的 Kabsch(带尺度) 求出
-    # scaled_ref -> PnP求解网格 的相似变换，再与 PnP 刚体位姿复合。
     pnp_npz = mid_dir / "anchor_pose_pnp.npz"
     if pnp_npz.exists():
         try:
@@ -280,8 +273,6 @@ def run(args) -> None:
                 return np.asarray(m.vertices, dtype=np.float64)
 
             if mesh_state == "rotated":
-                # 多迭代路径：PnP 解的是 rotated_model.obj（已逐轮旋转/缩放）。用 scaled_ref
-                # 与该网格的带尺度 Kabsch 求 scaled_ref -> 求解网格 的相似变换，再复合刚体位姿。
                 X = _verts(scaled_ref)
                 src = mid_dir / "rotated_model.obj"
                 Y = _verts(src) if src.exists() else X
@@ -294,10 +285,6 @@ def run(args) -> None:
                     R_cum = U @ D @ Vt
                     s_rel = float(np.trace(np.diag(S) @ D) / (Xc ** 2).sum())
             else:
-                # 零迭代路径（mesh_state='initial'）：PnP 直接解原始 ref_mesh，
-                # scaled_ref = s0 * ref_mesh（仅缩放、无旋转），相似变换解析已知：
-                # R_cum=I, s_rel=1/s0 -> 等价 static 同款 [R=M[:3,:3]/s | t=M[:3,3]]。
-                # 不走 Kabsch：原始 ref_mesh 顶点与 trimesh 处理后的 scaled_ref 顶点数/顺序可能不一致。
                 R_cum = np.eye(3)
                 s_rel = 1.0 / max(s_pnp, 1e-9)
                 ok = True

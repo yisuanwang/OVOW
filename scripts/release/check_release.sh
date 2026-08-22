@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Static release gate for the Git checkout. It prints filenames only for
-# sensitive-content findings so CI logs do not disclose candidate secrets.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

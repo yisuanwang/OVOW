@@ -80,7 +80,6 @@ def find_high_mesh(session: Path) -> Path:
         glob.glob(str(session / "model" / "middle_file" / "*_high_mesh.obj"))
     )
     if not candidates:
-        # fallback to scaled mesh if high mesh missing
         scaled = session / "model" / "mid_files" / "scaled_mesh.obj"
         if not scaled.exists():
             raise FileNotFoundError(
@@ -107,7 +106,6 @@ def build_world_object_transform(
 ) -> np.ndarray:
     if frame_id >= len(extrinsics):
         raise IndexError(f"Frame {frame_id} out of bounds for extrinsics array")
-    # extrinsics stored as world->camera, invert to get camera->world
     cam_to_world = np.linalg.inv(extrinsics[frame_id])
     return cam_to_world @ pose_cam_obj
 

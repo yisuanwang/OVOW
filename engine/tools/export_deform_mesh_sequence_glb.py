@@ -149,7 +149,6 @@ def _load_template_uv_and_faces(template_obj: Path) -> tuple[np.ndarray, np.ndar
     if uv_arr.ndim != 2 or uv_arr.shape[1] < 2:
         raise RuntimeError(f"Template OBJ UV format invalid: {template_obj}")
     uv_gltf = uv_arr[:, :2].copy()
-    # OBJ UV convention differs from glTF; flip V for correct glTF sampling.
     uv_gltf[:, 1] = 1.0 - uv_gltf[:, 1]
     return faces, uv_gltf
 
@@ -219,7 +218,6 @@ def _load_obj_uv_split_template(
 
         if len(corners) < 3:
             continue
-        # Fan triangulation for n-gon faces.
         for i in range(1, len(corners) - 1):
             tri = (corners[0], corners[i], corners[i + 1])
             tri_split: List[int] = []
@@ -499,7 +497,6 @@ def main() -> None:
             uv_tmp = np.asarray(uv, dtype=np.float32)
             if uv_tmp.ndim == 2 and uv_tmp.shape[0] == verts_raw.shape[0] and uv_tmp.shape[1] >= 2:
                 uv_arr = uv_tmp[:, :2].copy()
-                # OBJ UV convention differs from glTF; flip V for correct glTF sampling.
                 uv_arr[:, 1] = 1.0 - uv_arr[:, 1]
 
         verts = verts_raw
@@ -559,7 +556,6 @@ def main() -> None:
         if align_T is not None:
             verts = _apply_transform(align_T, verts)
 
-        # Recompute normals per frame so morph animation shading remains stable.
         frame_mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
         frame_normals = np.asarray(frame_mesh.vertex_normals, dtype=np.float32)
         if frame_normals.shape != verts.shape:
@@ -619,7 +615,6 @@ def main() -> None:
     samplers: List[Sampler] = []
     material_index = 0
     if texture_path is not None and uv_acc is not None:
-        # Clamp + linear (without mip) reduces visible seam bleeding for atlas textures.
         samplers.append(Sampler(wrapS=33071, wrapT=33071, magFilter=9729, minFilter=9729))
         images.append(Image(uri=str(texture_path.resolve())))
         textures.append(Texture(source=0, sampler=0))

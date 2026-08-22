@@ -397,7 +397,7 @@ def run_opend4rt_tracker(
     fps: int,
     tracker_cfg: Optional[Dict[str, Any]] = None,
 ) -> List[str]:
-    del fps  # RGB frames have already been sampled by OnePoseviaGen.
+    del fps
     cfg = tracker_cfg or {}
     model, cfg_node, infer_mod = _get_d4rt_model(cfg)
     if infer_mod is None:

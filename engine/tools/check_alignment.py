@@ -55,14 +55,12 @@ def _read_mask(path: Path) -> np.ndarray:
 
 
 def _find_default_mask(session_dir: Path) -> Path:
-    # Prefer <video_name>.png where <video_name>.mp4 exists in session root.
     mp4s = sorted([p for p in session_dir.glob("*.mp4") if p.is_file()])
     if len(mp4s) == 1:
         candidate = mp4s[0].with_suffix(".png")
         if candidate.is_file():
             return candidate
 
-    # Otherwise choose the first non-debug root-level *.png.
     cands = sorted(
         [
             p
@@ -131,18 +129,15 @@ def _make_viz(
 ) -> np.ndarray:
     contours = _mask_contours(mask_bin)
 
-    # RGB overlay
     rgb_vis = rgb.copy()
     rgb_vis[mask_bin > 0] = (0.6 * rgb_vis[mask_bin > 0] + 0.4 * np.array([0, 255, 0])).astype(
         np.uint8
     )
     cv2.drawContours(rgb_vis, contours, -1, (0, 0, 255), 2)
 
-    # Depth colormap overlay
     dep_vis = cv2.applyColorMap(depth_8u, cv2.COLORMAP_TURBO)
     cv2.drawContours(dep_vis, contours, -1, (255, 255, 255), 2)
 
-    # Depth edges overlay on RGB
     edges = cv2.Canny(depth_8u, canny1, canny2)
     rgb_edges = rgb.copy()
     rgb_edges[edges > 0] = (0, 255, 255)

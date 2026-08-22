@@ -29,7 +29,6 @@ def main():
     if not mesh_objs:
         raise RuntimeError("No mesh objects found after FBX import")
 
-    # Apply transforms (same as Motion324 import_fbx)
     for obj in mesh_objs:
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -52,9 +51,6 @@ def main():
     v_max = np.abs(verts - center).max()
     scale = 2.0 * (v_max + 1e-8)
 
-    # Motion324/Blender GLB export uses Y-up. To invert back to the mesh
-    # coordinate (Blender Z-up), apply +90deg around X.
-    # This matches the normalization pipeline used in Motion324.
     R_example = [
         [1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0],

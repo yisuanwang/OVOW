@@ -243,7 +243,7 @@ def _convert_glb_to_fbx(convert_script, glb_path, fbx_path, blender_bin):
 if __name__ == "__main__":
     args = parse_args()
     backend = args.backend.lower()
-    root = "/home/hongyuan/obj_motion/Eval/1/viz" if args.root == "" else args.root
+    root = "/path/to/obj_motion/Eval/1/viz" if args.root == "" else args.root
     default_output_root = "results_examples"
     print(f"Root viz dir: {root}")
 

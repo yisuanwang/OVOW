@@ -13,9 +13,8 @@ import cv2
 import numpy as np
 import trimesh
 
-# Ensure local modules are importable
 import sys
-_ROOT = Path(__file__).resolve().parents[1]  # OnePoseviaGen
+_ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 _FPOSE = _ROOT / "oneposeviagen" / "fpose"
@@ -176,7 +175,6 @@ def _fill_missing(poses: Dict[int, np.ndarray], num_frames: int) -> Dict[int, np
 
 
 def _mesh_from_path(path: Path) -> trimesh.Trimesh:
-    # Keep original vertex/face indexing (especially for deform mesh sequences).
     mesh = trimesh.load(str(path), force="mesh", process=False, maintain_order=True)
     if isinstance(mesh, trimesh.Scene):
         geos = [g for g in mesh.geometry.values()]
@@ -258,7 +256,6 @@ def _prefer_obj_mesh(path: Path) -> Path:
     """Prefer a .obj mesh when ref mesh is glb/fbx."""
     if path.suffix.lower() == ".obj" and path.exists():
         return path
-    # Try common converted obj names in the same directory.
     if path.exists():
         cand_dir = path.parent
     else:
@@ -266,7 +263,6 @@ def _prefer_obj_mesh(path: Path) -> Path:
     candidates = list(cand_dir.glob("*.obj"))
     if not candidates:
         return path
-    # Prefer "*converted.obj" or "*wo_remap_converted.obj"
     for key in ("wo_remap_converted.obj", "converted.obj"):
         for c in candidates:
             if c.name.endswith(key):
@@ -286,8 +282,6 @@ def _run_recover_scale(args: argparse.Namespace, obj_root: Path) -> Path:
         "--ref-mesh", str(args.ref_mesh),
         "--output-dir", str(obj_root),
     ]
-    # OPG_ROMAV2_INPROC=1(常驻/进程内 romav2):scale 恢复也进程内跑,复用已驻留的
-    # romav2/FoundationPose,避免子进程冷加载(否则每个 deform 对象重载 ~35s)。
     if os.environ.get("OPG_ROMAV2_INPROC", "0") == "1":
         import recover_deform_scale as _rds
         _old = sys.argv
@@ -460,7 +454,6 @@ def run_deform(args) -> None:
     if args.anim_path is None or args.ref_mesh is None:
         for obj in manifest_data.get("objects", []):
             if obj.get("name") == args.object_name:
-                # 外部逐帧网格 manifest 的 animation 为 None,不可 Path(None)
                 if args.anim_path is None and obj.get("animation") is not None:
                     args.anim_path = Path(obj.get("animation"))
                 if args.ref_mesh is None and obj.get("ref_mesh") is not None:
@@ -470,19 +463,16 @@ def run_deform(args) -> None:
     args.ref_mesh = _resolve_manifest_path(manifest.parent, args.ref_mesh)
     if args.ref_mesh is not None:
         args.ref_mesh = _prefer_obj_mesh(args.ref_mesh)
-    # 外部逐帧网格分支:逐帧网格已外部提供(无 Motion324 animation),anim_path 可缺
     _mesh_frames_provided = os.environ.get("OPG_DEFORM_MESH_FRAMES_PROVIDED", "0") == "1"
     if args.ref_mesh is None or (args.anim_path is None and not _mesh_frames_provided):
         raise RuntimeError("Missing anim_path or ref_mesh for deform object")
 
-    # 1) scale recovery
     scale_json = _run_recover_scale(args, obj_root)
     scale_val = _read_scale(scale_json)
     scaled_ref = obj_root / "scaled_ref_mesh.obj"
     if not scaled_ref.exists():
         raise FileNotFoundError(scaled_ref)
 
-    # 2) pose estimation
     video, depths, intrinsics, extrinsics = _load_npz(run_dir)
     num_frames = video.shape[0]
     summary = _load_summary(args.mask_summary)
@@ -524,8 +514,6 @@ def run_deform(args) -> None:
             poses_cam[f] = pose_cam.astype(np.float32)
     elif args.pose_mode == "frame_mesh":
         mesh_frames_dir = obj_root / "mesh_frames"
-        # OPG_DEFORM_MESH_FRAMES_PROVIDED=1：外部已放好逐帧网格,
-        # 跳过 blender 从 FBX 导出，直接用 mesh_frames/frame_*.obj。
         if (not mesh_frames_dir.exists() or args.force_poses) and os.environ.get("OPG_DEFORM_MESH_FRAMES_PROVIDED", "0") != "1":
             _export_mesh_frames(
                 args.anim_path,
@@ -570,15 +558,11 @@ def run_deform(args) -> None:
             pose_cam = est.register(K=K, rgb=rgb, depth=depth, ob_mask=(mask > 0), iteration=args.iter)
             poses_cam[f] = pose_cam.astype(np.float32)
     elif args.pose_mode == "frame_track":
-        # 混合模式：每帧用当帧网格，从上一帧位姿出发只跑 refiner（时序接力）；
-        # 质量门不过才全量 register（mask 门控 + 多假设选近邻旋转）；仍差则标记 invalid 由邻帧插值。
         import torch
         from scipy.spatial.transform import Rotation as _Rot
         from scipy.spatial.transform import Slerp as _Slerp
 
         mesh_frames_dir = obj_root / "mesh_frames"
-        # OPG_DEFORM_MESH_FRAMES_PROVIDED=1：外部已放好逐帧网格,
-        # 跳过 blender 从 FBX 导出，直接用 mesh_frames/frame_*.obj。
         if (not mesh_frames_dir.exists() or args.force_poses) and os.environ.get("OPG_DEFORM_MESH_FRAMES_PROVIDED", "0") != "1":
             _export_mesh_frames(
                 args.anim_path,
@@ -618,7 +602,6 @@ def run_deform(args) -> None:
         _est_holder: Dict[str, FoundationPose] = {}
 
         def _get_est() -> FoundationPose:
-            # FoundationPose 仅作兜底（无 PnP 初始或轮廓搜索失败时），按需加载
             if "est" not in _est_holder:
                 mf0 = anchor_frame if anchor_frame in mesh_map else _pick_nearest_frame(anchor_frame, mesh_ids)
                 m0 = _mesh_from_path(mesh_map[mf0])
@@ -680,7 +663,6 @@ def run_deform(args) -> None:
                 if pw <= 2 or ph <= 2:
                     return pose, None
                 s = float(np.clip(np.sqrt((pw * ph) / (mw * mh)), 0.5, 2.0))
-                # 整体缩放平移向量：投影方向不变，远近(尺寸)改变
                 T[:3, 3] *= s
                 s_total *= s
                 P = (T[:3, :3] @ verts.T).T + T[:3, 3]
@@ -751,8 +733,6 @@ def run_deform(args) -> None:
                             best_i, best_T = i, Tc.astype(np.float32)
             return best_T, best_i, cands
 
-        # 外观重排：轮廓对倾斜不敏感（IoU 平台区歧义），用带纹理渲染与实拍在 mask 内做
-        # 稠密 NCC 比较来消歧——明暗分布/部件位置随倾斜错开，且不依赖稀疏特征点（弱纹理也可用）。
         APP_RESCORE = True
         APP_TOPK = 6
         APP_SIL_TOL = 0.05
@@ -798,8 +778,8 @@ def run_deform(args) -> None:
                 print(f"[frame_track] appearance scoring failed at frame {f}: {ex}")
                 return None
 
-        APP_MARGIN = 0.06      # 外观分至少领先轮廓第一名这么多才允许换人
-        APP_ROT_PEN = 0.004    # 每偏离传播初始 1° 的外观分惩罚（旋转连续性）
+        APP_MARGIN = 0.06
+        APP_ROT_PEN = 0.004
 
         def _rot_deg_pair(a, b):
             R = a[:3, :3].T @ b[:3, :3]
@@ -843,9 +823,6 @@ def run_deform(args) -> None:
                 est.register(K=K, rgb=rgb, depth=depth, ob_mask=mask_b, iteration=args.iter)
             ).reshape(4, 4)
 
-        # 关键帧 PnP 矫正：轮廓对倾斜不敏感，离锚帧越远旋转会随机游走（eagle/恐龙后段歪掉的根因）。
-        # 每隔 PNP_EVERY 帧：当前位姿渲染纹理参考网格 -> 特征匹配点对应 -> PnP(真实内参) 重解，
-        # 内点数 + 轮廓 IoU 双重把关后接受，把漂移钉回点证据上。
         PNP_EVERY = 5
         _pnp_ctx: Dict[str, object] = {}
 
@@ -864,7 +841,6 @@ def run_deform(args) -> None:
                 mf, verts, faces, mask_b, m_small, K = _frame_data(f)
                 fx = float(K[0, 0])
                 fov = 2.0 * np.arctan(0.5 * W / fx)
-                # OpenCV(mesh->cam) 位姿换算到 pytorch3d 渲染约定（同 fit_object_scale.estimate_pose）
                 Tr = np.eye(4, dtype=np.float64)
                 Tr[:3, :3] = np.linalg.inv(T_cur[:3, :3].astype(np.float64))
                 Tr[3, :3] = T_cur[:3, 3].astype(np.float64)
@@ -876,8 +852,6 @@ def run_deform(args) -> None:
                 real[~mask_b] = 0
                 gray_q = cv2.cvtColor(real, cv2.COLOR_BGR2GRAY)
 
-                # 物体只占画面一小块：两边各自裁剪 bbox 并放大到 512 再匹配（同 scale 恢复的做法），
-                # 否则匹配点太少。坐标随后映射回原图。
                 def _crop_zoom(gray, bbox, size=512):
                     x1, y1, x2, y2 = bbox
                     crop = gray[y1:y2, x1:x2]
@@ -914,7 +888,6 @@ def run_deform(args) -> None:
                 kp1 = match_result["keypoints1"][matches[matches > -1]]
                 if len(kp0) < 10:
                     return None, int(len(kp0))
-                # 映射回原图坐标
                 kp0 = kp0 * back_r[2] + np.array([back_r[0], back_r[1]])
                 kp1 = kp1 * back_q[2] + np.array([back_q[0], back_q[1]])
                 K_r = np.array([[fx, 0, W / 2], [0, fx, H / 2], [0, 0, 1]], dtype=np.float64)
@@ -987,7 +960,6 @@ def run_deform(args) -> None:
             rec["status"] = "ok" if best_i >= SIL_OK else "low_quality"
             return best_T.astype(np.float32), rec
 
-        # 锚帧 PnP 初始（仅对 scale 恢复所用的那一帧有效）
         pnp_init, pnp_frame = None, -1
         pnp_json = obj_root / "pnp_anchor_pose.json"
         if pnp_json.exists():
@@ -1027,10 +999,6 @@ def run_deform(args) -> None:
         if args.track_anchor_frame >= 0:
             pose_a, rec_a = _solve_anchor_at(anchor_frame)
         else:
-            # 锚帧自动选择：mask 面积大≠姿态可判别（正面视角轮廓近似旋转不变，
-            # 锚在那里会把歪姿态钉死）。候选按时间分三段各取面积最大者（保证尾段
-            # 必有候选，否则远离锚的段会漂移）+ 全局面积最大帧 + PnP 帧，各试解
-            # 一次取轮廓 IoU 最高者为主锚。
             area_list = []
             for f in frame_candidates:
                 mask, _ = _load_mask_aligned(mask_map, mask_ids, f, mask_stride, (H, W))
@@ -1052,14 +1020,10 @@ def run_deform(args) -> None:
                 print(f"[frame_track] {args.object_name}: anchor candidate {c} iou_sil={r.get('iou_sil')}")
             trials.sort(key=lambda x: -x[0])
             _, anchor_frame, pose_a, rec_a = trials[0]
-            # 证据信任分级：PnP 锚的旋转来自点对应（可信），register 锚的旋转来自深度
-            # （动态物体上不可信，轮廓分再高也可能朝向全错）。PnP 锚只要不明显落后就优先。
             for sc, c, p, r in trials:
                 if p is not None and "pnp" in str(r.get("source")) and sc >= trials[0][0] - 0.10:
                     anchor_frame, pose_a, rec_a = c, p, r
                     break
-            # 次锚候选：与主锚足够远(>=1/3 时长)且自身达标；是否采纳取决于
-            # 与主锚传播结果的一致性校验（见传播段）。
             for sc, c, p, r in trials:
                 if c != anchor_frame and p is not None and sc >= SIL_OK and abs(c - anchor_frame) >= num_frames // 3:
                     anchor2_frame, pose_a2, rec_a2 = c, p, r
@@ -1077,12 +1041,9 @@ def run_deform(args) -> None:
             f"iou_sil={rec_a.get('iou_sil')} source={rec_a.get('source')}"
         )
 
-        # 先做全程单锚传播（可信链），再决定是否采纳次锚
         _propagate(anchor_frame, pose_a, 0, num_frames - 1)
 
         if anchor2_frame >= 0 and pose_a2 is not None:
-            # 一致性校验：次锚的独立解若与可信链传播到该帧的旋转矛盾(>30°)，
-            # 说明它的 register 旋转大概率是错的（轮廓分高也不能采信），拒绝。
             prop_at_a2 = poses_cam.get(anchor2_frame)
             dd = _rot_deg_pair(prop_at_a2, pose_a2) if prop_at_a2 is not None else 999.0
             if dd <= 30.0:
@@ -1098,7 +1059,6 @@ def run_deform(args) -> None:
             else:
                 print(f"[frame_track] {args.object_name}: reject secondary anchor {anchor2_frame} (rot_diff={dd:.1f}° vs trusted chain)")
 
-        # 最终平移再校正并记录 bbox 口径指标（_align_translation 定义见求解段）
         evidence_ids = [
             f for f in sorted(poses_cam.keys())
             if quality_by_frame.get(f, {}).get("status") in ("ok", "low_quality") and f in verts_by_frame
@@ -1116,7 +1076,6 @@ def run_deform(args) -> None:
             quality_by_frame[f]["center_err_aligned"] = round(cerr_a, 1)
             quality_by_frame[f]["z_scale_corr"] = round(s_tot, 3)
 
-        # no_mask 帧没有图像证据：平移改用相邻证据帧插值（旋转保留求解值）
         for f in sorted(poses_cam.keys()):
             if quality_by_frame.get(f, {}).get("status") != "no_mask" or not evidence_ids:
                 continue
@@ -1132,7 +1091,6 @@ def run_deform(args) -> None:
                 poses_cam[f][:3, 3] = (1 - t) * poses_cam[lo][:3, 3] + t * poses_cam[hi][:3, 3]
             quality_by_frame[f]["translation"] = "interp_from_aligned"
 
-        # invalid 帧用相邻有效帧 SE(3) 插值补齐
         valid_ids = sorted(poses_cam.keys())
         for f in frame_candidates:
             if f in poses_cam or not valid_ids:
@@ -1175,8 +1133,6 @@ def run_deform(args) -> None:
         print(f"[frame_track] {args.object_name}: {summary} -> {qpath}")
     else:
         mesh_frames_dir = obj_root / "mesh_frames"
-        # OPG_DEFORM_MESH_FRAMES_PROVIDED=1：外部已放好逐帧网格,
-        # 跳过 blender 从 FBX 导出，直接用 mesh_frames/frame_*.obj。
         if (not mesh_frames_dir.exists() or args.force_poses) and os.environ.get("OPG_DEFORM_MESH_FRAMES_PROVIDED", "0") != "1":
             _export_mesh_frames(
                 args.anim_path,
@@ -1326,16 +1282,13 @@ def run_deform(args) -> None:
     poses_cam_path.write_text(json.dumps(poses_cam_json, indent=2))
     poses_world_path.write_text(json.dumps(poses_world_json, indent=2))
 
-    # Keep a default mirror under pose_result for easier inspection/compatibility.
     pose_dir = obj_root / "pose_result"
     pose_dir.mkdir(parents=True, exist_ok=True)
     (pose_dir / "poses_fp_cam.json").write_text(json.dumps(poses_cam_json, indent=2))
     (pose_dir / "poses_fp_world.json").write_text(json.dumps(poses_world_json, indent=2))
-    # Compatibility aliases.
     (pose_dir / "poses.json").write_text(json.dumps(poses_cam_json, indent=2))
     (pose_dir / "poses_world.json").write_text(json.dumps(poses_world_json, indent=2))
 
-    # 3) render normal overlay video
     if args.render_video:
         fps = args.fps
         if fps is None and args.mask_summary.exists():

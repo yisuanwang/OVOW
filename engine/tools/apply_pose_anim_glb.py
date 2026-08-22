@@ -22,9 +22,6 @@ from pygltflib import (
     Node,
 )
 
-# -----------------------------------------------------------------------------
-# 核心修复 1: 强力数据清洗函数
-# -----------------------------------------------------------------------------
 def sanitize_float_array(arr: np.ndarray) -> np.ndarray:
     """
     将数组中的 NaN, Inf, -Inf 全部替换为 0.0。
@@ -32,7 +29,6 @@ def sanitize_float_array(arr: np.ndarray) -> np.ndarray:
     """
     if not np.all(np.isfinite(arr)):
         print(f"[Warning] Found NaN/Inf in animation data. Cleaning...")
-        # 使用 nan_to_num 将非法值替换为 0
         arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
     return arr
 
@@ -141,7 +137,6 @@ def _matrix_to_quat(m: np.ndarray) -> np.ndarray:
     r = m[:3, :3]
     trace = np.trace(r)
     
-    # 使用 max(0, ...) 防止浮点误差导致的负数开根号
     if trace > 0.0:
         s = math.sqrt(max(0.0, trace + 1.0)) * 2.0
         w = 0.25 * s
@@ -170,7 +165,6 @@ def _matrix_to_quat(m: np.ndarray) -> np.ndarray:
     
     quat = np.array([x, y, z, w], dtype=np.float32)
     norm = np.linalg.norm(quat)
-    # 防止零向量归一化导致 NaN
     if norm < 1e-6:
         return np.array([0.0, 0.0, 0.0, 1.0], dtype=np.float32)
     return quat / norm
@@ -190,7 +184,6 @@ def _load_poses(path: Path) -> Dict[int, np.ndarray]:
     return poses
 
 def _mesh_from_path(path: Path) -> trimesh.Trimesh:
-    # Load as scene to preserve node transforms (GLB/GLTF often store transforms on nodes).
     mesh = trimesh.load(str(path), force="scene")
     if isinstance(mesh, trimesh.Scene):
         try:
@@ -251,7 +244,6 @@ def _compute_mesh_offset_z(
     max_samples: int,
 ) -> float:
     """Compute local Z offset so anim bottom matches ref bottom after mesh_local_T."""
-    # anim mesh points
     gltf = GLTF2().load(anim_glb)
     prim = _first_primitive_with_positions(gltf)
     if prim is None:
@@ -264,7 +256,6 @@ def _compute_mesh_offset_z(
         idx = rng.choice(base.shape[0], size=max_samples, replace=False)
         base = base[idx]
 
-    # ref mesh points
     ref = _mesh_from_path(ref_mesh)
     ref_pts = np.asarray(ref.vertices, dtype=np.float32)
     if ref_pts.shape[0] > max_samples:
@@ -354,7 +345,6 @@ def _strip_trs_animations(gltf: GLTF2, keep_scale: bool) -> None:
                 keep_sampler_indices.append(ch.sampler)
         if not keep_channels:
             continue
-        # unique samplers
         unique = []
         for idx in keep_sampler_indices:
             if idx not in unique:
@@ -372,7 +362,6 @@ class BufferAppender:
         if not gltf.buffers:
             gltf.buffers = [Buffer(byteLength=0)]
         
-        # 强制读取当前的二进制数据
         current_blob = gltf.binary_blob()
         self.buffer = bytearray(current_blob if current_blob is not None else b"")
         
@@ -385,31 +374,21 @@ class BufferAppender:
             self.buffer.extend(b"\x00" * padding)
 
     def add_array(self, arr: np.ndarray, accessor_type: str, component_type: int, normalized: bool = False) -> int:
-        # 1. 清洗数据
         arr = sanitize_float_array(np.asarray(arr))
         
-        # 2. 对齐并写入二进制
         self._align(4)
         byte_offset = len(self.buffer)
         data = arr.tobytes()
         self.buffer.extend(data)
 
-        # 3. 创建 BufferView
         bv = BufferView(
             buffer=0,
             byteOffset=byte_offset,
             byteLength=len(data),
-            # 对于紧密排列的 float 数据，byteStride 通常不需要，加上反而可能导致 Blender 警告
-            # byteStride=None 
         )
         bv_index = len(self.gltf.bufferViews)
         self.gltf.bufferViews.append(bv)
 
-        # ---------------------------------------------------------------------
-        # 核心修复 2: 彻底移除 min/max
-        # Blender 报错的根源通常是这里写入了 NaN，或者写入了非列表格式。
-        # 对于 Animation 来说，min/max 是可选的。我们直接设为 None，避开检查。
-        # ---------------------------------------------------------------------
         min_val = None
         max_val = None
 
@@ -419,8 +398,8 @@ class BufferAppender:
             componentType=component_type,
             count=len(arr),
             type=accessor_type,
-            min=min_val, # 设置为 None
-            max=max_val, # 设置为 None
+            min=min_val,
+            max=max_val,
             normalized=normalized,
         )
         acc_index = len(self.gltf.accessors)
@@ -428,7 +407,6 @@ class BufferAppender:
         return acc_index
 
     def finalize(self) -> None:
-        # 确保整个文件结尾也是对齐的（虽然 GLB 规范只要求 Chunk 对齐，但保持对齐更安全）
         self._align(4)
         self.gltf.buffers[0].byteLength = len(self.buffer)
         self.gltf.set_binary_blob(bytes(self.buffer))
@@ -442,7 +420,6 @@ def main() -> None:
 
     gltf = GLTF2().load(args.input_glb)
 
-    # 可选：移除输入动画中的 TRS（只保留形变权重）
     if args.strip_anim_tr or args.strip_anim_trs:
         _strip_trs_animations(gltf, keep_scale=bool(args.strip_anim_tr and not args.strip_anim_trs))
 
@@ -452,22 +429,18 @@ def main() -> None:
 
     align_T = _load_alignment(args.alignment)
     
-    # 坐标系转换矩阵构建（与 export_scene_glb_anim 保持一致）
     if args.coord == "raw":
         cv_to_gltf = np.eye(4, dtype=np.float32)
     elif args.coord == "opengl":
         cv_to_gltf = np.diag([1.0, -1.0, -1.0, 1.0]).astype(np.float32)
     elif args.coord == "blender":
-        # 旧版: 带 flip_x（可能导致左右反）
         rot_x_neg_90 = np.array([[1,0,0,0],[0,0,1,0],[0,-1,0,0],[0,0,0,1]], dtype=np.float32)
         flip_x = np.diag([-1, 1, 1, 1]).astype(np.float32)
         cv_to_gltf = flip_x @ (rot_x_neg_90 @ np.diag([1, -1, 1, 1]).astype(np.float32))
     elif args.coord == "blender_noflip":
-        # 推荐: 不翻转 X，避免左右镜像
         rot_x_neg_90 = np.array([[1,0,0,0],[0,0,1,0],[0,-1,0,0],[0,0,0,1]], dtype=np.float32)
         cv_to_gltf = rot_x_neg_90 @ np.diag([1, -1, 1, 1]).astype(np.float32)
     elif args.coord == "blender_zup":
-        # 非标准 glTF：保持 Z-up 便于 Blender 对齐
         cv_to_gltf = np.diag([-1.0, -1.0, 1.0, 1.0]).astype(np.float32)
     else:
         cv_to_gltf = np.diag([1.0, -1.0, 1.0, 1.0]).astype(np.float32)
@@ -479,7 +452,6 @@ def main() -> None:
     num_frames = max(poses.keys()) + 1
     times = np.arange(num_frames, dtype=np.float32) / max(1e-6, args.fps)
 
-    # --- 可选：动画网格局部对齐（修正形变物体侧躺） ---
     mesh_align_T: Optional[np.ndarray] = None
     if args.mesh_align != "none":
         if args.mesh_align_ref is None:
@@ -495,14 +467,12 @@ def main() -> None:
     if abs(args.mesh_rot_x) > 1e-6 or abs(args.mesh_rot_y) > 1e-6 or abs(args.mesh_rot_z) > 1e-6:
         mesh_rot_T = _rot_xyz(args.mesh_rot_x, args.mesh_rot_y, args.mesh_rot_z)
 
-    # mesh 局部变换（用于投影）
     mesh_local_T = np.eye(4, dtype=np.float32)
     if mesh_rot_T is not None:
         mesh_local_T = mesh_rot_T @ mesh_local_T
     if mesh_align_T is not None:
         mesh_local_T = mesh_align_T @ mesh_local_T
 
-    # --- 可选：动画网格局部平移修正（对齐参考网格底部） ---
     mesh_offset_T = None
     if args.mesh_offset_ref is not None:
         if not args.mesh_offset_ref.exists():
@@ -513,7 +483,6 @@ def main() -> None:
         mesh_offset_T[2, 3] = dz
         mesh_local_T = mesh_offset_T @ mesh_local_T
 
-    # --- 可选：逐帧投影到对齐平面（z=0） ---
     proj_base = None
     proj_deltas = None
     proj_weights = None
@@ -543,7 +512,7 @@ def main() -> None:
                         dpos = dpos[idx]
                     deltas.append(dpos)
             if deltas:
-                proj_deltas = np.stack(deltas, axis=0)  # (M, S, 3)
+                proj_deltas = np.stack(deltas, axis=0)
                 t_key, w_key = _load_weight_animation(gltf, proj_deltas.shape[0])
                 if t_key is not None and w_key is not None:
                     proj_weights = _sample_weights(t_key, w_key, times)
@@ -557,13 +526,11 @@ def main() -> None:
     for f in range(num_frames):
         pose = poses.get(f)
         if pose is None:
-            # 简单的补帧策略：复用最后一帧
             if len(poses) > 0:
                 pose = poses[max(poses.keys())]
             else:
                 pose = np.eye(4)
         
-        # 确保数据是 clean 的 float32
         w_T_o = sanitize_float_array(pose.astype(np.float32))
         
         if align_T is not None:
@@ -574,7 +541,6 @@ def main() -> None:
         t = w_T_o[:3, 3]
         q = _matrix_to_quat(w_T_o)
 
-        # 逐帧投影：将底部点移动到 z=0 平面
         if args.project_plane and proj_base is not None:
             if args.project_use_ref and args.mesh_offset_ref is not None and args.mesh_offset_ref.exists():
                 ref_mesh = _mesh_from_path(args.mesh_offset_ref)
@@ -589,7 +555,6 @@ def main() -> None:
                     v_local = proj_base + np.tensordot(w, proj_deltas, axes=(0, 0))
                 else:
                     v_local = proj_base
-            # 应用 mesh_local_T，再应用当前帧位姿
             Rm = mesh_local_T[:3, :3]
             tm = mesh_local_T[:3, 3]
             v_local = (Rm @ v_local.T).T + tm
@@ -603,7 +568,6 @@ def main() -> None:
                 k = max(1, int(len(z_vals) * max(1e-6, min(args.project_bottom_percent, 0.5))))
                 min_z = float(np.partition(z_vals, k - 1)[k - 1])
             delta = -(min_z - float(args.project_plane_eps))
-            # 如果仍然“浮空”，再向下补偿到接触（避免浮在平面上）
             min_after = float(np.min(z_vals)) + delta
             if min_after > 0.0:
                 delta -= min_after
@@ -612,7 +576,6 @@ def main() -> None:
         translations.append(t.tolist())
         rotations.append(q.tolist())
 
-    # --- 额外校正：以 glTF Y 轴为参考，确保不会“浮空” ---
     if args.project_plane and proj_base is not None and w_T_o0 is not None:
         if proj_deltas is not None and proj_weights is not None:
             w0 = proj_weights[0]
@@ -631,10 +594,8 @@ def main() -> None:
             delta_xyz = delta_vec[:3]
             translations = [(np.asarray(t) + delta_xyz).tolist() for t in translations]
 
-    # --- 场景图节点构建 ---
     if gltf.nodes is None: gltf.nodes = []
     
-    # 安全获取旧场景节点
     old_scene_nodes = []
     if gltf.scene is not None and gltf.scenes:
         if gltf.scenes[gltf.scene].nodes:
@@ -648,10 +609,8 @@ def main() -> None:
     pose_root_index = len(gltf.nodes)
     gltf.nodes.append(pose_root)
 
-    # 重新链接节点关系
     gltf.nodes[root_cv_index].children = [pose_root_index]
     if mesh_align_T is not None or mesh_rot_T is not None or mesh_offset_T is not None:
-        # 按顺序：mesh_rot -> mesh_align -> pose_root
         parent_idx = pose_root_index
         if mesh_align_T is not None:
             mesh_align = Node(name="mesh_align", matrix=mesh_align_T.T.flatten().tolist())
@@ -678,10 +637,8 @@ def main() -> None:
     if gltf.scene is not None and gltf.scenes:
         gltf.scenes[gltf.scene].nodes = [root_cv_index]
 
-    # --- 动画写入 ---
     builder = BufferAppender(gltf)
     
-    # 注意 componentType 5126 = FLOAT
     time_acc = builder.add_array(times, "SCALAR", 5126)
     trans_acc = builder.add_array(np.asarray(translations, dtype=np.float32), "VEC3", 5126)
     rot_acc = builder.add_array(np.asarray(rotations, dtype=np.float32), "VEC4", 5126)
@@ -698,7 +655,6 @@ def main() -> None:
         gltf.animations = []
 
     if args.merge_animations and len(gltf.animations) > 0:
-        # 将已有动画(形变)与位姿动画合并到一个 Animation 中
         merged_samplers = []
         merged_channels = []
         for a in gltf.animations:
@@ -711,7 +667,6 @@ def main() -> None:
                     ch_new.sampler = ch_new.sampler + base
                     merged_channels.append(ch_new)
 
-        # 追加位姿动画的 sampler/channel
         base = len(merged_samplers)
         merged_samplers.append(sampler_t)
         merged_samplers.append(sampler_r)

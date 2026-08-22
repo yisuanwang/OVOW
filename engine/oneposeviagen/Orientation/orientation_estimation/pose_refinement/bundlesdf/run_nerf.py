@@ -15,7 +15,7 @@ from bundlesdf.tool import *
 import yaml,argparse
 
 
-def run_neural_object_field(cfg, K, rgbs, depths, masks, cam_in_obs, debug=0, save_dir='/home/bowen/debug/foundationpose_bundlesdf'):
+def run_neural_object_field(cfg, K, rgbs, depths, masks, cam_in_obs, debug=0, save_dir='/path/to/debug/foundationpose_bundlesdf'):
   rgbs = np.asarray(rgbs)
   depths = np.asarray(depths)
   masks = np.asarray(masks)
@@ -105,7 +105,7 @@ def run_linemod():
 if __name__=="__main__":
   parser = argparse.ArgumentParser()
   code_dir = os.path.dirname(os.path.realpath(__file__))
-  parser.add_argument('--ref_view_dir', type=str, default=f'/mnt/9a72c439-d0a7-45e8-8d20-d7a235d02763/DATASET/YCB_Video/bowen_addon/ref_views_16')
+  parser.add_argument('--ref_view_dir', type=str, default=f'/path/to/DATASET/YCB_Video/bowen_addon/ref_views_16')
   parser.add_argument('--dataset', type=str, default=f'ycbv', help='one of [ycbv/linemod]')
   args = parser.parse_args()
 

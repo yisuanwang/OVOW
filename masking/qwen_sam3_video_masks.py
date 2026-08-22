@@ -18,7 +18,6 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import torch
 
-# Local imports
 _THIS_DIR = Path(__file__).resolve().parent
 _FOURD_RECON_ROOT = _THIS_DIR.parents[1]
 _SAM3_ROOT = _FOURD_RECON_ROOT / "sam3"
@@ -99,7 +98,6 @@ def _video_info(video_path: Path) -> Tuple[int, float, int, int]:
     except Exception:
         pass
 
-    # Fallback to PyAV
     try:
         import av  # type: ignore
 
@@ -123,7 +121,6 @@ def _video_info(video_path: Path) -> Tuple[int, float, int, int]:
     except Exception:
         pass
 
-    # Fallback to ffprobe (if available)
     cmd = [
         "ffprobe",
         "-v",
@@ -204,7 +201,6 @@ def _extract_keyframes(video_path: Path, frame_indices: List[int], out_dir: Path
     except Exception:
         pass
 
-    # Fallback: PyAV extract per-frame
     try:
         import av  # type: ignore
         from PIL import Image  # type: ignore
@@ -226,7 +222,6 @@ def _extract_keyframes(video_path: Path, frame_indices: List[int], out_dir: Path
     except Exception:
         pass
 
-    # Fallback: ffmpeg extract per-frame
     scale_filter = ""
     if max_side > 0:
         scale_filter = (
@@ -412,7 +407,6 @@ def _refine_with_occlusion(
     high_iou_thresh: float,
     high_iou_motion_mult: float,
 ) -> None:
-    # seed dynamic objects by high motion or low IoU
     seed_dynamic = []
     for obj in objects_summary:
         if obj.get("force_static"):
@@ -427,7 +421,6 @@ def _refine_with_occlusion(
     if not seed_dynamic:
         return
 
-    # build dynamic union masks per frame
     union_masks: List[Optional[np.ndarray]] = [None] * num_frames
     for name in seed_dynamic:
         obj_dir = mask_root / str(name)
@@ -440,7 +433,6 @@ def _refine_with_occlusion(
             else:
                 union_masks[fid] = np.logical_or(union_masks[fid], mask)
 
-    # refine others
     for obj in objects_summary:
         name = str(obj["name"])
         if name in seed_dynamic:
@@ -713,7 +705,6 @@ def _extract_label_category_mapping(
             for raw_label, raw_cat in mapping_dict.items():
                 _add_pair(raw_label, raw_cat)
 
-        # Allow direct mapping payload: {"car":"rigid", ...}
         if not mapping:
             scalar_items = {
                 k: v
@@ -1244,7 +1235,6 @@ def _run_qwen_labels_and_categories_api(
         drop_set=drop_set,
     )
     if not objs:
-        # Fallback to old label extraction in non-strict mode.
         if strict:
             _print_qwen_raw_debug(
                 "Qwen single-pass returned empty/invalid objects list.",
@@ -1558,7 +1548,6 @@ def _run_qwen_motion_labels(
     raise ValueError(f"Unsupported qwen backend: {qwen_backend}")
 
 
-# 常驻模型缓存:SAM3 video model 按 ckpt 路径缓存,跨视频复用(sam3_server 据此实现"只载一次")。
 _SAM3_MODEL_CACHE: Dict[str, Any] = {}
 
 
@@ -1900,7 +1889,6 @@ def run_masks(args) -> None:
     )
 
     qwen_backend = args.qwen_backend
-    # If backend is not explicitly given, selecting a local model implies local inference.
     if not _arg_present("--qwen-backend") and _arg_present("--qwen-model"):
         qwen_backend = "local"
     print(f"[INFO] Qwen backend: {qwen_backend}")
@@ -1921,9 +1909,6 @@ def run_masks(args) -> None:
     label_category_strict = bool(int(args.qwen_label_category_strict))
     label_category_model = args.qwen_label_category_model.strip() or args.qwen_api_model
 
-    # Backward compatibility:
-    # - legacy + --qwen-category-pass 1 -> dual_pass
-    # - single_pass ignores old second-pass switch
     if label_category_mode == "legacy" and qwen_category_pass_enabled:
         label_category_mode = "dual_pass"
         print("[INFO] qwen-category-pass detected; switch qwen-label-category-mode to dual_pass.")
@@ -2145,7 +2130,6 @@ def run_masks(args) -> None:
 
     print(f"[INFO] Labels ({len(merged_labels)}): {merged_labels}")
 
-    # SAM3 inference(模型经 load_once 常驻复用:同一进程内跨视频只构建一次,init_state 每视频新建)
     ckpt_path = Path(args.sam3_ckpt).resolve() if args.sam3_ckpt else None
     sam3_model = None
     inference_state = None
@@ -2242,10 +2226,8 @@ def run_masks(args) -> None:
                     obj_masks.setdefault(int(obj_id), {})[int(frame_idx)] = mask
                     obj_max_area[int(obj_id)] = max(obj_max_area.get(int(obj_id), 0), area)
 
-            # reset for next label
             sam3_model.reset_state(inference_state)
 
-            # filter and save
             kept_obj_ids = [oid for oid, max_a in obj_max_area.items() if max_a >= args.min_obj_area]
             kept_obj_ids.sort()
 
@@ -2399,7 +2381,6 @@ def run_masks(args) -> None:
     with summary_path.open("w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
 
-    # Recon-ready config
     recon_root = (
         args.recon_root
         if args.recon_root is not None

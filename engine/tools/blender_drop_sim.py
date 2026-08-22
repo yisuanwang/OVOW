@@ -37,7 +37,6 @@ def _ensure_rigidbody_world(scene, steps, iterations):
     if hasattr(rw, "steps_per_second"):
         rw.steps_per_second = steps
     elif hasattr(rw, "substeps_per_frame"):
-        # Blender 4.x uses substeps_per_frame; interpret steps as steps per second (~60 fps)
         rw.substeps_per_frame = max(1, int(steps / 60))
     if hasattr(rw, "solver_iterations"):
         rw.solver_iterations = iterations
@@ -83,7 +82,6 @@ def main():
     for obj in list(scene.objects):
         if obj.type != "MESH":
             continue
-        # Freeze any existing animation so rigid body can take over.
         if obj.animation_data is not None:
             obj.animation_data_clear()
         is_plane = obj.name == plane_name or plane_name in obj.name

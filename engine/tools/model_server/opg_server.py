@@ -15,14 +15,13 @@ import os
 import sys
 from pathlib import Path
 
-# 默认按 uplegacy 优化链路:romav2 + 零迭代 + 进程内常驻
 os.environ.setdefault("OPG_MATCHER", "romav2")
 os.environ.setdefault("OPG_SCALE_REFINE_ITERS", "0")
 os.environ.setdefault("OPG_ROMAV2_INPROC", "1")
 os.environ.setdefault("OPG_FP_RESIDENT", "1")
 os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
 
-_REPO = Path(__file__).resolve().parents[2]   # OnePoseviaGen
+_REPO = Path(__file__).resolve().parents[2]
 for p in (str(_REPO), str(_REPO / "oneposeviagen" / "fpose"),
           str(_REPO / "tools"), str(_REPO / "tools" / "model_server")):
     if p not in sys.path:

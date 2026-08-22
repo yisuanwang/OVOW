@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-#
-# 方便批量运行 batch_scene_pipeline_vedio.py 的包装脚本（真实视频 + 每帧 mask）。
-# 用法：
-#   ./run_batch_scenes_vedio.sh [CONFIG_JSON] [SCENE_SPEC]
-# 例如：
-#   ./run_batch_scenes_vedio.sh config/batch_video_config_example.json 4
-#
 
 set -euo pipefail
 

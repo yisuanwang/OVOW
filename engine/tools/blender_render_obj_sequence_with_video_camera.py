@@ -131,7 +131,6 @@ def _load_obj_vertices_faces(path: Path) -> Tuple[np.ndarray, List[Tuple[int, in
                 idxs.append(vi)
             if len(idxs) < 3:
                 continue
-            # Fan triangulation for polygon faces.
             for i in range(1, len(idxs) - 1):
                 faces.append((idxs[0], idxs[i], idxs[i + 1]))
     if not verts or not faces:
@@ -422,7 +421,7 @@ def main() -> None:
         raise FileNotFoundError(result_npz)
 
     data = np.load(result_npz)
-    extrinsics = np.asarray(data["extrinsics"], dtype=np.float32)  # world->camera (OpenCV)
+    extrinsics = np.asarray(data["extrinsics"], dtype=np.float32)
     intrinsics = np.asarray(data["intrinsics"], dtype=np.float32)
     if extrinsics.ndim != 3 or extrinsics.shape[1:] != (4, 4):
         raise ValueError(f"Invalid extrinsics shape: {extrinsics.shape}")
@@ -479,7 +478,6 @@ def main() -> None:
     cv_cam_to_bl_cam = _camera_axis_matrix(args.camera_axis)
     obj_world_conv = cv_to_gltf @ world_conv @ align_T
 
-    # Import all unique mesh frames as static objects; animation is done by visibility switch.
     unique_ids = sorted(set(frame_to_mesh_id))
     obj_by_id: Dict[int, bpy.types.Object] = {}
     for fid in unique_ids:
@@ -503,7 +501,6 @@ def main() -> None:
     if args.white_clay:
         _apply_white_clay(all_objs)
 
-    # Visibility schedule: show one static frame object at each output frame.
     for i in range(num_frames):
         show_fid = frame_to_mesh_id[i]
         show_obj = obj_by_id[show_fid]

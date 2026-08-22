@@ -16,7 +16,7 @@ class Dyscene16k_Dataset(Dataset):
         """
         Args:
             root_dir (string): Directory with all the .glb files, .mp4 files, and the pcd_subdir.
-                               e.g., /home/share/Dataset/3d_object/dyobjs/Arti-XL/glbs/tracks/
+                               e.g., /path/to/Dataset/3d_object/dyobjs/Arti-XL/glbs/tracks/
             pcd_subdir (string): Subdirectory under root_dir where object-named folders
                                  containing .npy point clouds are located. Default is "pcds".
             transform (callable, optional): Optional transform to be applied on a sample.

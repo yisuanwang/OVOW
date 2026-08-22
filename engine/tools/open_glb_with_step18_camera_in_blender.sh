@@ -2,7 +2,6 @@
 set -euo pipefail
 
 BLENDER_BIN="@BLENDER_BIN@"
-# 允许裸命令名(如默认 blender):归一成绝对路径,后续 [[ -x ]] 判据才可靠
 BLENDER_BIN="$(command -v "$BLENDER_BIN" 2>/dev/null || echo "$BLENDER_BIN")"
 BLENDER_LIB="@BLENDER_LIB@"
 SCRIPT="@ENGINE_DIR@/tools/blender_import_glb_with_step18_camera.py"

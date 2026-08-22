@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Create a source archive from the committed tree only, then audit it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

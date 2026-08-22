@@ -154,7 +154,6 @@ def _run_qwen_detect_objects(
     import torch
     from transformers import AutoModelForImageTextToText, AutoProcessor
 
-    # Reuse existing prompt + postprocess behavior
     import qwen_build_scene_json as qwen
 
     model = AutoModelForImageTextToText.from_pretrained(
@@ -194,7 +193,6 @@ def _run_grounded_sam2_segment(
     import torch
     from torchvision.ops import box_convert
 
-    # Ensure local modules import without requiring external PYTHONPATH.
     gs_root = _grounded_sam2_root()
     for p in [gs_root, gs_root / "grounding_dino", gs_root / "sam2"]:
         sp = str(p)
@@ -406,7 +404,6 @@ def main() -> None:
             )
         )
 
-    # If user only wants scene.json scaffolding.
     if not bool(args.with_masks):
         objects_out: List[Dict[str, Any]] = []
         for c in candidates:

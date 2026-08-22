@@ -101,8 +101,8 @@ def color_segmentation(image_path, output_path, color_mapping_path, num_label_di
 parser = argparse.ArgumentParser(description='Material Optimization Script for PhotoScene')
 parser.add_argument('--inp_path', required=True)
 args = parser.parse_args()
-# input_dir = args.inp_path #'/data0/zsz/PhotoScene/outputs/01926_001_final_results0001/seg_merge'
-input_dir = args.inp_path#r'/public2/home/xutao_meinv/project/photoscene_new/data/01926_001_final_results0001/seg_merge'
+# input_dir = args.inp_path #'/path/to/PhotoScene/outputs/01926_001_final_results0001/seg_merge'
+input_dir = args.inp_path#r'/public2/path/to/project/photoscene_new/data/01926_001_final_results0001/seg_merge'
 replace_name = args.inp_path.split('/')[-1]
 output_dir = input_dir.replace(replace_name, replace_name+'_colored')
 color_mapping_dir = input_dir.replace(replace_name, replace_name+'_color_mapping')

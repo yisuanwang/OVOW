@@ -17,7 +17,6 @@ from pathlib import Path
 
 os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
 
-# 复用 OnePoseviaGen 现成的 ipc.py(绝对路径导入,避免分叉);并把 mask 脚本目录挂上 path。
 _QWEN_DIR = Path(__file__).resolve().parent
 _OVOW_ROOT = _QWEN_DIR.parent
 _ENGINE_DIR = Path(os.environ.get("ENGINE_DIR", str(_OVOW_ROOT / "engine")))
@@ -29,7 +28,6 @@ for p in (_IPC_DIR, str(_QWEN_DIR)):
 
 import ipc  # noqa: E402  (tools/model_server 在 path 上)
 
-# step2 默认 SAM3 ckpt(与 run_steps_scene_pipeline.sh 一致),用于启动预热。
 _DEFAULT_SAM3_CKPT = os.environ.get("SAM3_CKPT", str(_SAM3_DIR / "checkpoints" / "sam3" / "sam3.pt"))
 
 
@@ -399,7 +397,6 @@ def _handle_manual_points_batch(args):
     sam3_model, _ = qsvm.load_once(args.get("sam3_ckpt") or os.environ.get("SAM3_CKPT") or _DEFAULT_SAM3_CKPT)
     inference_state = sam3_model.init_state(resource_path=str(video_path))
 
-    # Assign a stable obj_id + resolved name per object up front.
     specs = []
     for i, obj in enumerate(objects_in, start=1):
         label = str(obj.get("label") or "object").strip() or "object"
@@ -417,7 +414,6 @@ def _handle_manual_points_batch(args):
 
     by_id = {s["obj_id"]: s for s in specs}
 
-    # Group by prompt frame: within a group all objects share the same fwd/bwd passes.
     frames = sorted({s["frame_idx"] for s in specs})
     for gi, gframe in enumerate(frames):
         group = [s for s in specs if s["frame_idx"] == gframe]

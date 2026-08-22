@@ -368,7 +368,6 @@ def main() -> None:
             print(f"[WARN] label.json labels 为空，跳过: {scene_dir}")
             continue
 
-        # 去重（保险）
         uniq = []
         seen = set()
         for lbl in labels:

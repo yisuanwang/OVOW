@@ -406,7 +406,7 @@ class CoTrackerThreeOffline(CoTrackerThreeBase):
     
 
 if __name__ == "__main__":
-    cotrack_cktp = "/data0/xyx/scaled_offline.pth"
+    cotrack_cktp = "/path/to/scaled_offline.pth"
     cotracker = CoTrackerThreeOffline(
                 stride=4, corr_radius=3, window_len=60
             )

@@ -8,8 +8,8 @@ from rembg import remove
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--image_path", type=str, default="/data2/yclu/oa3d/pose_inputs/test/elephant_rotated.png")
-    parser.add_argument("--output_dir", type=str, default="/data2/yclu/oa3d/pose_inputs/test/")
+    parser.add_argument("--image_path", type=str, default="/path/to/oa3d/pose_inputs/test/elephant_rotated.png")
+    parser.add_argument("--output_dir", type=str, default="/path/to/oa3d/pose_inputs/test/")
     return parser.parse_args()
 
 

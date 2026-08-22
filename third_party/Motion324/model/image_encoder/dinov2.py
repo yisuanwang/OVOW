@@ -46,7 +46,7 @@ class DinoEncoder(nn.Module):
         local_repo_candidates = [
             repo_override,
             os.path.join(torch.hub.get_dir(), "facebookresearch_dinov2_main"),
-            "/home/hongyuan/.cache/torch/hub/facebookresearch_dinov2_main",
+            "~/.cache/torch/hub/facebookresearch_dinov2_main",
         ]
         local_repo = next((p for p in local_repo_candidates if p and os.path.isdir(p)), None)
         # pretrained=False: the backbone weights are restored from the Motion324

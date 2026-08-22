@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-#
-# 方便批量运行 batch_scene_pipeline_unilat3d.py 的包装脚本。
-# 用法：
-#   ./run_batch_scenes_unilat3d.sh [CONFIG_JSON] [SCENE_SPEC]
-#
 
 set -euo pipefail
 

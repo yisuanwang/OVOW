@@ -26,7 +26,6 @@ def _import_anim(path: str):
 
 
 def _export_obj(path: str):
-    # Blender 4.x: obj_export operator
     if hasattr(bpy.ops.wm, "obj_export"):
         bpy.ops.wm.obj_export(
             filepath=path,
@@ -101,14 +100,12 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _import_anim(args.input)
 
-    # Apply uniform scale if needed
     if args.scale and abs(args.scale - 1.0) > 1e-6:
         for obj in bpy.context.scene.objects:
             if obj.type in {"MESH", "ARMATURE", "EMPTY"}:
                 obj.scale = [args.scale, args.scale, args.scale]
         bpy.context.view_layer.update()
 
-    # Collect mesh objects
     mesh_objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not mesh_objs:
         raise RuntimeError("No mesh objects found after import")
@@ -136,7 +133,6 @@ def main():
     for run_f, src_f in zip(run_frames, src_frames):
         bpy.context.scene.frame_set(src_f)
 
-        # Create temp objects from evaluated meshes
         temp_objs = []
         for obj in mesh_objs:
             obj_eval = obj.evaluated_get(depsgraph)
@@ -152,13 +148,11 @@ def main():
         if not temp_objs:
             continue
 
-        # Select temp objs
         bpy.ops.object.select_all(action="DESELECT")
         for obj in temp_objs:
             obj.select_set(True)
         bpy.context.view_layer.objects.active = temp_objs[0]
 
-        # Join into a single mesh for export
         if len(temp_objs) > 1:
             bpy.ops.object.join()
             temp_objs = [bpy.context.view_layer.objects.active]
@@ -166,7 +160,6 @@ def main():
         out_path = out_dir / f"frame_{run_f:06d}.obj"
         _export_obj(str(out_path))
 
-        # Cleanup temp objects
         bpy.ops.object.select_all(action="DESELECT")
         for obj in temp_objs:
             obj.select_set(True)

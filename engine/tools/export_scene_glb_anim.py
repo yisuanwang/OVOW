@@ -125,7 +125,6 @@ def _find_obj_texture(mesh_path: Path) -> Path | None:
                 toks = s.split()
             if len(toks) < 2:
                 continue
-            # OBJ/MTL options can be present; the last token is usually the texture path.
             tex_rel = toks[-1]
             tex = (mtl.parent / tex_rel).resolve()
             if tex.exists():
@@ -200,7 +199,6 @@ def _load_visible_mask_frames(mask_dir: Path) -> set[int] | None:
 
 
 def _matrix_to_quat(m: np.ndarray) -> np.ndarray:
-    # returns (x, y, z, w)
     r = m[:3, :3]
     trace = np.trace(r)
     if trace > 0.0:
@@ -229,7 +227,6 @@ def _matrix_to_quat(m: np.ndarray) -> np.ndarray:
             y = (r[1, 2] + r[2, 1]) / s
             z = 0.25 * s
     quat = np.array([x, y, z, w], dtype=np.float32)
-    # normalize
     quat = quat / np.linalg.norm(quat)
     return quat
 
@@ -302,17 +299,15 @@ def main() -> None:
     if not config_path.exists():
         raise FileNotFoundError(config_path)
 
-    # Load config categories
     with config_path.open("r", encoding="utf-8") as f:
         cfg = json.load(f)
     categories = {o["name"]: str(o.get("category", "")).lower() for o in cfg.get("objects", [])}
 
-    # Load camera extrinsics
     result_npz = run_dir / "results" / "result.npz"
     if not result_npz.exists():
         raise FileNotFoundError(result_npz)
     data = np.load(result_npz)
-    extrinsics = data["extrinsics"]  # world->camera
+    extrinsics = data["extrinsics"]
     intrinsics = data["intrinsics"]
     num_frames = extrinsics.shape[0]
 
@@ -321,14 +316,11 @@ def main() -> None:
     fps = float(args.fps)
     times = np.arange(num_frames, dtype=np.float32) / max(1e-6, fps)
 
-    # Root transform: OpenCV (x right, y down, z forward)
     if args.coord == "raw":
         cv_to_gltf = np.eye(4, dtype=np.float32)
     elif args.coord == "opengl":
-        # right-handed rotation (flip Y and Z)
         cv_to_gltf = np.diag([1.0, -1.0, -1.0, 1.0]).astype(np.float32)
     elif args.coord == "blender":
-        # 旧版: 带 flip_x（可能导致左右反）
         rot_x_neg_90 = np.array(
             [
                 [1.0, 0.0, 0.0, 0.0],
@@ -341,7 +333,6 @@ def main() -> None:
         flip_x = np.diag([-1.0, 1.0, 1.0, 1.0]).astype(np.float32)
         cv_to_gltf = flip_x @ (rot_x_neg_90 @ np.diag([1.0, -1.0, 1.0, 1.0]).astype(np.float32))
     elif args.coord == "blender_noflip":
-        # 推荐: 不翻转 X，避免左右镜像
         rot_x_neg_90 = np.array(
             [
                 [1.0, 0.0, 0.0, 0.0],
@@ -353,10 +344,8 @@ def main() -> None:
         )
         cv_to_gltf = rot_x_neg_90 @ np.diag([1.0, -1.0, 1.0, 1.0]).astype(np.float32)
     elif args.coord == "blender_zup":
-        # Non-standard glTF: keep plane on +Z for Blender when Y-up conversion is disabled
         cv_to_gltf = np.diag([-1.0, -1.0, 1.0, 1.0]).astype(np.float32)
     else:
-        # default glTF: flip Y only
         cv_to_gltf = np.diag([1.0, -1.0, 1.0, 1.0]).astype(np.float32)
 
     builder = BufferBuilder()
@@ -402,7 +391,6 @@ def main() -> None:
     nodes: List[Node] = []
     meshes: List[Mesh] = []
 
-    # Root node
     root = Node(name="root_cv2gl", matrix=cv_to_gltf.T.flatten().tolist())
     root_index = 0
     nodes.append(root)
@@ -434,7 +422,6 @@ def main() -> None:
             )
         )
 
-    # Build meshes + nodes
     objects_root = run_dir / "objects"
     bbox_min = np.array([np.inf, np.inf, np.inf], dtype=np.float32)
     bbox_max = np.array([-np.inf, -np.inf, -np.inf], dtype=np.float32)
@@ -442,7 +429,6 @@ def main() -> None:
     for obj_dir in sorted([d for d in objects_root.iterdir() if d.is_dir()]):
         name = obj_dir.name
         if name not in categories:
-            # Ignore helper folders (e.g. objects/fluxoutput) that are not real scene objects.
             print(f"[Warn] Skip unknown object dir not in config: {name}")
             continue
         category = categories.get(name, "")
@@ -459,7 +445,6 @@ def main() -> None:
             print(f"[Warn] Skip {name}: pose load failed: {exc}")
             continue
 
-        # Mesh
         try:
             mesh_path = _pick_mesh_path(obj_dir)
             mesh = trimesh.load(mesh_path, force="mesh")
@@ -485,7 +470,6 @@ def main() -> None:
         if uv is not None:
             uv_arr = np.asarray(uv, dtype=np.float32)
             if uv_arr.ndim == 2 and uv_arr.shape[0] == positions.shape[0] and uv_arr.shape[1] >= 2:
-                # OBJ UV convention differs from glTF; flip V for correct glTF sampling.
                 uv_gltf = uv_arr[:, :2].copy()
                 uv_gltf[:, 1] = 1.0 - uv_gltf[:, 1]
                 uv_acc = builder.add_array(uv_gltf, "VEC2", 5126)
@@ -507,17 +491,13 @@ def main() -> None:
         mesh_index = len(meshes)
         meshes.append(mesh_gltf)
 
-        # Node
         node = Node(name=name, mesh=mesh_index)
         node_index = len(nodes)
         nodes.append(node)
 
-        # Attach to root
         root.children = (root.children or []) + [node_index]
 
-        # Build animation for rigid objects; static objects keep constant if locked
         if category == "static" and args.use_locked_static:
-            # Use the first visible frame transform for sparse objects; otherwise frame 0.
             ref_frame = min(visible_frames) if visible_frames else 0
             ref_frame = int(np.clip(ref_frame, 0, num_frames - 1))
             w_T_o = np.linalg.inv(extrinsics[ref_frame]) @ pose_seq[ref_frame]
@@ -538,7 +518,6 @@ def main() -> None:
             _append_visibility_scale_animation(node_index, node, visible_frames)
             continue
 
-        # Animated object
         translations: List[List[float]] = []
         rotations: List[List[float]] = []
         bbox_recorded = False
@@ -586,9 +565,7 @@ def main() -> None:
         )
         _append_visibility_scale_animation(node_index, node, visible_frames)
 
-    # Optional camera animation
     if args.animate_camera:
-        # build a simple perspective camera
         K0 = intrinsics[0]
         height = int(data["video"].shape[2]) if "video" in data else int(data["depths"].shape[1])
         width = int(data["video"].shape[3]) if "video" in data else int(data["depths"].shape[2])
@@ -635,7 +612,6 @@ def main() -> None:
             )
         )
 
-    # Finalize glTF
     if args.add_plane and np.isfinite(bbox_min).all():
         center = (bbox_min + bbox_max) * 0.5
         extent = bbox_max - bbox_min
@@ -662,7 +638,6 @@ def main() -> None:
         plane_colors = np.tile(np.array([200, 200, 200, 255], dtype=np.uint8), (4, 1))
 
         plane_pos_acc = builder.add_array(plane_verts, "VEC3", 5126)
-        # Flat plane normals in +Z of aligned OpenCV coordinates
         plane_normals = np.tile(np.array([0.0, 0.0, 1.0], dtype=np.float32), (4, 1))
         plane_nrm_acc = builder.add_array(plane_normals, "VEC3", 5126)
         plane_idx_acc = builder.add_array(plane_faces, "SCALAR", 5125)

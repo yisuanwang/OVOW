@@ -92,7 +92,6 @@ def _scale_accessor_minmax(acc, scale: float) -> None:
         mx = np.asarray(acc.max, dtype=np.float32) * scale
         acc.max = mx.tolist()
     if scale < 0.0 and acc.min is not None and acc.max is not None:
-        # swap to keep min <= max
         mn = np.minimum(acc.min, acc.max)
         mx = np.maximum(acc.min, acc.max)
         acc.min = mn.tolist()
@@ -114,7 +113,6 @@ def _scale_geometry(gltf: GLTF2, blob: bytearray, scale: float) -> bool:
                     _write_accessor(gltf, blob, acc_idx, pos, np.float32)
                     _scale_accessor_minmax(acc, scale)
                     scaled = True
-            # Morph targets: scale delta positions
             for target in prim.targets or []:
                 if "POSITION" not in target:
                     continue
@@ -146,7 +144,6 @@ def main() -> None:
 
     scaled_any = False
     has_scale_channel = False
-    # Prefer scaling existing scale animation channels (constant or animated) unless baking geometry
     for anim in gltf.animations or []:
         if not anim.channels or not anim.samplers:
             continue
@@ -157,17 +154,14 @@ def main() -> None:
                     continue
                 sampler = anim.samplers[ch.sampler]
                 acc_idx = sampler.output
-                # scale channels should be float32
                 arr = _read_accessor(gltf, blob, acc_idx, np.float32)
                 arr = arr * float(args.scale)
                 _write_accessor(gltf, blob, acc_idx, arr, np.float32)
                 scaled_any = True
 
     if args.bake_geometry or not scaled_any:
-        # Bake scale into geometry (positions + morph targets).
         scaled_geom = _scale_geometry(gltf, blob, float(args.scale))
         if not scaled_geom and not scaled_any:
-            # Fallback: set node scale for mesh nodes
             for n in gltf.nodes or []:
                 if n.mesh is None:
                     continue

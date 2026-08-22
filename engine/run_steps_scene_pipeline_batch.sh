@@ -16,11 +16,9 @@ SCENE_CONTINUE_ON_ERROR=0
 BATCH_STOP_ON_FAIL=0
 DRY_RUN=0
 
-# Legacy single-gpu mode (applies when --gpus is not set)
-GPU_MODE="inherit" # inherit|set|none
+GPU_MODE="inherit"
 GPU_VALUE=""
 
-# Multi-gpu scheduler mode
 GPU_LIST_RAW=""
 MAX_PER_GPU=1
 
@@ -428,7 +426,6 @@ else
   if [[ "${#PENDING_TAGS[@]}" -eq 0 ]]; then
     :
   elif [[ "$DRY_RUN" == "1" ]]; then
-    # Dry-run planning: even assignment by launched-count, without runtime constraints.
     declare -A gpu_launch_count=()
     for g in "${GPU_IDS[@]}"; do
       gpu_launch_count[$g]=0

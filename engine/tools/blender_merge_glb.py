@@ -23,7 +23,6 @@ def main():
     bpy.ops.export_scene.gltf(
         filepath=args.out,
         export_format="GLB",
-        # Keep incoming scene axes unchanged; upstream exporters already applied coord conversion.
         export_yup=False,
         export_animations=True,
     )

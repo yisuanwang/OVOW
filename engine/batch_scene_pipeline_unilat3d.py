@@ -46,9 +46,6 @@ from oneposeviagen.scripts.estimate_poses import estimate_poses  # type: ignore
 from oneposeviagen.scripts.render_normals import render_high_model_to_normal_video  # type: ignore
 
 
-# ---------------------------------------------------------------------------
-# 数据结构
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -150,9 +147,6 @@ COLOR_PALETTE = np.array(
 )
 
 
-# ---------------------------------------------------------------------------
-# 配置与输入解析
-# ---------------------------------------------------------------------------
 
 
 def parse_args() -> argparse.Namespace:
@@ -258,9 +252,6 @@ def load_scene_definition(cfg: BatchConfig, index: int) -> SceneDefinition:
     return SceneDefinition(index=index, scene_dir=scene_dir, image_path=image_path, objects=objects)
 
 
-# ---------------------------------------------------------------------------
-# 核心流程
-# ---------------------------------------------------------------------------
 
 
 def convert_image_to_video(image_path: Path, video_cfg: ImageToVideoConfig) -> Tuple[Path, Path]:
@@ -713,9 +704,6 @@ def process_scene(scene: SceneDefinition, cfg: BatchConfig) -> SceneResult:
     )
 
 
-# ---------------------------------------------------------------------------
-# 程序入口
-# ---------------------------------------------------------------------------
 
 
 def main() -> None:

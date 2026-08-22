@@ -68,15 +68,11 @@ def build_prompt(max_objects: int) -> str:
 
 
 _STOP_WORDS = {
-    # colors
     "red", "blue", "green", "yellow", "orange", "purple", "pink", "black", "white",
     "brown", "gray", "grey", "gold", "silver", "beige", "tan",
-    # materials
     "wood", "wooden", "metal", "plastic", "glass", "ceramic", "leather", "fabric",
     "cloth", "steel", "iron", "aluminum", "stone", "marble",
-    # size/shape
     "small", "large", "big", "tiny", "round", "square", "rectangular", "circular",
-    # spatial
     "left", "right", "front", "back", "top", "bottom", "upper", "lower", "center",
 }
 
@@ -84,9 +80,7 @@ _STOP_WORDS = {
 def normalize_label(text: str) -> str:
     """尽量去掉描述词，保留 label。"""
     t = text.strip().lower()
-    # 替换分隔符为空格
     t = re.sub(r"[_\-]+", " ", t)
-    # 去掉标点
     t = re.sub(r"[^\w\s]", " ", t)
     tokens = [tok for tok in t.split() if tok and tok not in _STOP_WORDS]
     cleaned = " ".join(tokens).strip()
@@ -151,7 +145,6 @@ def run_qwen_on_image(
 
     labels: List[str] = []
     if parsed is None:
-        # 容错：JSON 被截断时，尽量从文本中提取已完整输出的 label
         m = re.search(r'"labels"\s*:\s*\[', raw)
         sub = raw[m.end():] if m else raw
         labels = re.findall(r'"([^"]+)"', sub)
@@ -168,7 +161,6 @@ def run_qwen_on_image(
         elif isinstance(parsed, list):
             labels = [str(x) for x in parsed]
         elif isinstance(parsed, dict) and isinstance(parsed.get("objects"), list):
-            # 兼容旧格式：如果意外返回 objects，尽量取 name/prompt
             for obj in parsed.get("objects", []):
                 if isinstance(obj, dict):
                     labels.append(str(obj.get("name") or obj.get("prompt") or ""))
@@ -178,7 +170,6 @@ def run_qwen_on_image(
     labels = [normalize_label(x) for x in labels if str(x).strip()]
     labels = [x for x in labels if x]
 
-    # 去重（保留首次出现的顺序）
     uniq: List[str] = []
     seen = set()
     for lbl in labels:
@@ -187,7 +178,6 @@ def run_qwen_on_image(
         seen.add(lbl)
         uniq.append(lbl)
 
-    # 硬性裁剪：总数上限
     if len(uniq) > max_objects:
         uniq = uniq[:max_objects]
         print(f"[WARN] labels 超出上限，已裁剪到 {len(uniq)} 条")
@@ -219,7 +209,6 @@ def save_scene_json(
     mask_dir_name: str = "masks",
 ) -> Path:
     scene_json_path = scene_dir / "scene.json"
-    # 给每个 object 生成默认 mask 路径（后续 SAM2 会写入/覆盖）
     for obj in objects:
         obj["mask"] = f"{mask_dir_name}/{obj['id']}.png"
 
@@ -291,7 +280,6 @@ def main() -> None:
     )
 
     args = parser.parse_args()
-    # 解析场景列表
     scene_dirs: List[Path] = []
     if args.scene_dir:
         scene_dirs = [args.scene_dir.resolve()]
@@ -349,7 +337,6 @@ def main() -> None:
             print("[ERROR] 没有生成 labels，scene.json 不会写入")
             continue
 
-        # 过滤 labels（按 normalize_label 规则）
         keep_set = {normalize_label(x) for x in (args.keep_labels or "").split(",") if x.strip()}
         drop_set = {normalize_label(x) for x in (args.drop_labels or "").split(",") if x.strip()}
         if keep_set:

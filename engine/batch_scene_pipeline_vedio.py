@@ -48,7 +48,6 @@ class VideoSceneDefinition:
 class VideoBatchExtras:
     video_glob: str = "*.mp4"
     mask_glob: str = "frame_*.png"
-    # none | static | all
     tracker_mask_mode: str = "none"
     export_combined_video: bool = True
     combined_video_alpha: float = 0.7
@@ -147,7 +146,6 @@ def dry_run_check(config_path: Path, scenes_spec: str) -> None:
     mask_glob = str(data.get("mask_glob", "frame_*.png"))
     sample_stride = int(data.get("tracker", {}).get("sample_stride", 3))
 
-    # 与 pipeline_core.MAX_FRAMES_OFFLINE 保持一致（避免必须 import 触发模型加载）
     max_frames_offline = 50
 
     print(f"📌 input_root={input_root}")
@@ -210,7 +208,6 @@ def _find_scene_video(scene_dir: Path, video_glob: str) -> Path:
         raise FileNotFoundError(f"未在 {scene_dir} 找到视频文件（glob={video_glob}）")
     if len(videos) == 1:
         return videos[0].resolve()
-    # 多个视频时默认取文件最大的那个，避免拿到预览/裁剪版本
     return max(videos, key=lambda p: p.stat().st_size).resolve()
 
 
@@ -264,7 +261,6 @@ def _parse_mask_frame_id(path: Path) -> Optional[int]:
 
 
 def _pick_nearest_frame(target: int, frames: Sequence[int]) -> int:
-    # frames 已排序
     import bisect
 
     if not frames:
@@ -400,7 +396,6 @@ def render_scene_objects_normal_overlay_video(
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA 不可用，无法渲染总视频（需要 nvdiffrast + GPU）")
 
-    # 预加载每个物体的 mesh_tensors / poses
     objects: List[Dict[str, Any]] = []
     num_frames = len(rgb_paths)
     for obj in object_results:
@@ -426,7 +421,6 @@ def render_scene_objects_normal_overlay_video(
 
     glctx = dr.RasterizeCudaContext()
 
-    # 初始化 writer
     first = cv2.imread(str(rgb_paths[0]))
     if first is None:
         raise FileNotFoundError(f"无法读取 RGB: {rgb_paths[0]}")
@@ -441,7 +435,6 @@ def render_scene_objects_normal_overlay_video(
                 raise FileNotFoundError(f"无法读取 RGB: {rgb_path}")
             H, W = rgb.shape[:2]
             if (H, W) != (height, width):
-                # 保险：若尺寸变化，以首帧为准直接 resize
                 rgb = cv2.resize(rgb, (width, height), interpolation=cv2.INTER_AREA)
                 H, W = height, width
 
@@ -509,7 +502,6 @@ def render_scene_objects_normal_overlay_video(
         bsp_module.convert_video_to_mp4(str(raw_path), str(output_path))
         raw_path.unlink(missing_ok=True)
     except Exception:
-        # 保留 raw_path 便于排查 ffmpeg 问题
         return raw_path
 
     return output_path
@@ -533,7 +525,6 @@ def process_scene(scene: VideoSceneDefinition, cfg: Any, extras: VideoBatchExtra
     state.temp_dir = str(session_dir)
     video_name = state.video_name
 
-    # 对齐 mask 序列（按采样后的 rgb 帧数）
     rgb_paths = bsp_module.list_ordered_frames(session_dir / "rgb", "jpg")
     num_frames = len(rgb_paths)
     object_mask_sequences: Dict[str, List[Path]] = {}

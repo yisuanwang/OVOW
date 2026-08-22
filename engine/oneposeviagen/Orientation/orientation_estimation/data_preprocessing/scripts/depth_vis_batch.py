@@ -7,8 +7,8 @@ from utils import depth_to_vis
 import argparse
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--depth_dir', type=str, default='/data2/yclu/unidepth/outputs/gso_30/depth')
-parser.add_argument('--output_dir', type=str, default='/data2/yclu/unidepth/outputs/gso_30/depth_vis')
+parser.add_argument('--depth_dir', type=str, default='/path/to/unidepth/outputs/gso_30/depth')
+parser.add_argument('--output_dir', type=str, default='/path/to/unidepth/outputs/gso_30/depth_vis')
 args = parser.parse_args()
 
 os.makedirs(args.output_dir, exist_ok=True)

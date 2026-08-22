@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-#
-# 方便批量运行 batch_scene_pipeline.py 的包装脚本。
-# 用法：
-#   ./run_batch_scenes.sh [CONFIG_JSON] [SCENE_SPEC]
-# 例如：
-#   ./run_batch_scenes.sh config/batch_config_example.json 1-3,5
-#./run_batch_scenes.sh config/batch_config_example_da3.json 1-3,5
 
 set -euo pipefail
 

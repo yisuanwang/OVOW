@@ -6,7 +6,7 @@ import glob
 import json
 import os
 os.environ['OPENCV_IO_ENABLE_OPENEXR'] = '1'
-os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"  # Can save GPU memory
+os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 import shutil
 import subprocess
 import sys
@@ -23,9 +23,6 @@ import torch
 import trimesh
 from PIL import Image
 import o_voxel
-# ---------------------------------------------------------------------------
-# 环境与依赖
-# ---------------------------------------------------------------------------
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 cache_root = os.path.abspath(os.path.join(current_dir, "..", ".cache"))
@@ -75,9 +72,6 @@ from trellis.pipelines import TrellisImageTo3DPipeline
 from trellis.utils import render_utils as render_utils_hi3dgen
 from trellis.utils import postprocessing_utils as postprocessing_utils_hi3dgen
 
-# ---------------------------------------------------------------------------
-# 常量 & 全局模型
-# ---------------------------------------------------------------------------
 
 def _get_env_target_size(default: Optional[int] = None) -> Optional[int]:
     value = os.getenv("OPG_TARGET_SIZE")
@@ -129,7 +123,6 @@ def _get_spatracker_model(mode: str):
         tracker_model_online.eval()
     return tracker_model_online
 
-# 3D 生成 pipeline 体积较大；按需加载以节省显存（避免 trellis2 与 legacy 同时占用显存）
 _amodal3r_pipeline: Optional[Amodal3RImageTo3DPipeline] = None
 _hi3dgen_pipeline: Optional[TrellisImageTo3DPipeline] = None
 _trellis2_pipelines: Dict[str, object] = {}
@@ -200,9 +193,6 @@ def get_trellis2_envmap(envmap_path: str = ""):
         cached = EnvMap(torch.tensor(hdr_rgb, dtype=torch.float32, device="cuda"))
         _trellis2_envmaps[resolved] = cached
     return cached
-# ---------------------------------------------------------------------------
-# 数据结构
-# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -213,9 +203,6 @@ class SessionState:
     fps: int
 
 
-# ---------------------------------------------------------------------------
-# 基础工具
-# ---------------------------------------------------------------------------
 
 
 def create_user_temp_dir() -> str:
@@ -303,9 +290,6 @@ def process_and_save_rgb(video_path: str, user_temp_dir: str, fps: int) -> None:
         save_image(img_tensor, os.path.join(output_dir, f"{i:06d}.jpg"))
 
 
-# ---------------------------------------------------------------------------
-# Session 构建
-# ---------------------------------------------------------------------------
 
 
 def prepare_session_from_video(video_path: str, fps: int) -> SessionState:
@@ -320,7 +304,6 @@ def prepare_session_from_video(video_path: str, fps: int) -> SessionState:
     h, w = frame.shape[:2]
     target_size = _get_env_target_size(512)
     scale = target_size / min(h, w)
-    #336
     new_h = int(h * scale) // 2 * 2
     new_w = int(w * scale) // 2 * 2
     frame = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
@@ -340,9 +323,6 @@ def prepare_session_from_video(video_path: str, fps: int) -> SessionState:
     return SessionState(temp_dir=temp_dir, video_name=video_name, video_path=dst_video, fps=fps)
 
 
-# ---------------------------------------------------------------------------
-# Tracking & Depth
-# ---------------------------------------------------------------------------
 
 
 def gpu_run_tracker(
@@ -487,13 +467,12 @@ def gpu_run_tracker_da3_init(
 
     video_path = os.path.join(temp_dir, f"{video_name}.mp4")
     mask_path = os.path.join(temp_dir, f"{video_name}.png")
-    video_tensor = process_tensor(video_path, fps)  # (1,T,3,H,W) -> squeeze -> (T,3,H,W)
+    video_tensor = process_tensor(video_path, fps)
     video_tensor = video_tensor.squeeze()
     if single_frame:
         video_tensor = video_tensor[:1]
     T_len, _, H_v, W_v = video_tensor.shape
 
-    # --- run DA3 on首帧 ---
     rgb0_path = os.path.join(temp_dir, "rgb", "000000.jpg")
     if not os.path.exists(rgb0_path):
         raise FileNotFoundError(f"缺少首帧 RGB：{rgb0_path}")
@@ -506,7 +485,7 @@ def gpu_run_tracker_da3_init(
         align_to_input_ext_scale=True,
         export_format="mini_npz",
     )
-    depth0 = prediction.depth[0]  # (H_d, W_d)
+    depth0 = prediction.depth[0]
     Hd, Wd = depth0.shape
 
     if prediction.extrinsics is not None:
@@ -525,7 +504,6 @@ def gpu_run_tracker_da3_init(
         cx, cy = Wd / 2.0, Hd / 2.0
         intr0 = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]], dtype=np.float32)
 
-    # resize depth to match video_tensor spatial size
     depth_resized = cv2.resize(depth0, (W_v, H_v), interpolation=cv2.INTER_LINEAR)
     scale_x = W_v / Wd
     scale_y = H_v / Hd
@@ -553,7 +531,6 @@ def gpu_run_tracker_da3_init(
                 f"{_stats(depth_resized)}\n"
             )
 
-    # mask handling与原逻辑一致
     if os.path.exists(mask_path):
         mask = cv2.imread(mask_path)
         mask = cv2.resize(mask, (W_v, H_v))
@@ -760,7 +737,6 @@ def _write_depth_and_intrinsics(
     with open(intrinsic_file_path, "w", encoding="utf-8") as f:
         json.dump(intrinsics_dict, f, indent=2)
 
-    # video data for npz: replicate rgb to match depth size
     video_list = []
     for idx, rgb_path in enumerate(rgb_paths):
         rgb = cv2.imread(rgb_path)
@@ -773,7 +749,6 @@ def _write_depth_and_intrinsics(
     if not video_list:
         video = np.zeros((depths.shape[0], 3, depths.shape[1], depths.shape[2]), dtype=np.float32)
     else:
-        # If fewer rgb than depth frames (should not), tile; else trim
         while len(video_list) < depths.shape[0]:
             video_list.append(video_list[-1])
         video = np.stack(video_list[: depths.shape[0]], axis=0).astype(np.float32)
@@ -782,7 +757,7 @@ def _write_depth_and_intrinsics(
     os.makedirs(result_dir, exist_ok=True)
     np.savez(
         os.path.join(result_dir, "result.npz"),
-        coords=np.zeros_like(depths)[..., None].repeat(3, axis=-1),  # placeholder
+        coords=np.zeros_like(depths)[..., None].repeat(3, axis=-1),
         extrinsics=extrs,
         intrinsics=intrs,
         depths=depths,
@@ -834,7 +809,6 @@ def _estimate_depth_with_da3(
     export_raw_cloud: bool = False,
 ) -> List[str]:
     """Run DA3 on the first RGB frame, replicate to all frames, and return depth paths."""
-    # collect rgb frames
     rgb_dir = os.path.join(state.temp_dir, "rgb")
     rgb_paths = sorted(glob.glob(os.path.join(rgb_dir, "*.jpg")))
     if not rgb_paths:
@@ -844,7 +818,6 @@ def _estimate_depth_with_da3(
 
     model = _get_da3_model(model_path)
 
-    # Run inference on first frame
     prediction = model.inference(
         image=[first_rgb],
         process_res=process_res,
@@ -854,10 +827,9 @@ def _estimate_depth_with_da3(
         export_format="mini_npz",
     )
 
-    depth0 = prediction.depth[0]  # (H, W)
+    depth0 = prediction.depth[0]
     H, W = depth0.shape
 
-    # Extrinsics / intrinsics
     if prediction.extrinsics is not None:
         ext0 = np.asarray(prediction.extrinsics[0], dtype=np.float32)
         if ext0.shape == (3, 4):
@@ -936,7 +908,7 @@ def estimate_depth_intrinsic(
             grid_size,
             vo_points,
             fps,
-            "offline",  # 保持与默认一致，若需 online 可扩展配置
+            "offline",
             model_path,
             process_res,
             use_ray_pose,
@@ -956,9 +928,6 @@ def estimate_depth_intrinsic(
     return depth_video_converted
 
 
-# ---------------------------------------------------------------------------
-# 生成相关：final mask / masking / 3D
-# ---------------------------------------------------------------------------
 
 
 def get_seed(randomize_seed: bool, seed: int) -> int:
@@ -1141,28 +1110,13 @@ def generate_3d_viaT2(
     mesh_path = f"{model_dir}/model.{export_format}"
     high_mesh_path = f"{model_middle_dir}/{output_id}_high_mesh.obj"
 
-    # mesh = trimesh.Trimesh(
-    #     vertices=raw_mesh.vertices.cpu().numpy(),
-    #     faces=raw_mesh.faces.cpu().numpy(),
-    #     process=False # 不进行额外处理，保持原样
-    # )
-    # import numpy as np
-    # import trimesh.transformations as tf
-    # R = tf.rotation_matrix(np.pi / 2, [1, 0, 0])
-    # mesh.apply_transform(R)
-    # mesh.export(mesh_path)
-    # mesh.export(high_mesh_path)
 
     if preview_mode.lower() != "off":
         from trellis2.utils import render_utils as render_utils_t2
         envmap = get_trellis2_envmap(envmap_path)
         
-        # 渲染视频通常还是用 raw_mesh 比较安全，因为 o_voxel 的 mesh 结构可能丢失了
-        # Trellis 渲染器需要的某些 voxel 属性。
-        # 如果 raw_mesh 渲染出来太丑（有圆盘），可以接受，毕竟只是预览。
-        # 如果必须渲染干净的，需要把 clean_mesh 转回 Trellis 可渲染格式（比较麻烦）。
         render_out = render_utils_t2.render_video(
-            raw_mesh, # 使用 raw_mesh 用于预览渲染
+            raw_mesh,
             envmap=envmap,
             resolution=int(preview_resolution),
             num_frames=int(preview_frames),
@@ -1185,10 +1139,10 @@ def generate_3d_viaT2(
         coords              =   raw_mesh.coords,
         attr_layout         =   raw_mesh.layout,
         voxel_size          =   raw_mesh.voxel_size,
-        aabb                =   [[-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]], # 这里切掉了底部的圆盘
+        aabb                =   [[-0.5, -0.5, -0.5], [0.5, 0.5, 0.5]],
         decimation_target   =   simplify_target,
         texture_size        =   1024,
-        remesh              =   True,  # 这里修复了拓扑错误
+        remesh              =   True,
         remesh_band         =   1,
         remesh_project      =   0,
         verbose             =   False
@@ -1200,28 +1154,17 @@ def generate_3d_viaT2(
     glb_obj.export(temp_glb_path, extension_webp=True)
     
 
-    # 重新加载这个干净的 GLB 为 Trimesh 对象
     mesh= trimesh.load(glb_obj)
     
-    # # GLB 加载进来通常是 Scene，需要合并成单体 Mesh
-    # if isinstance(clean_mesh_scene, trimesh.Scene):
-    #     if len(clean_mesh_scene.geometry) == 0:
-    #          clean_mesh = trimesh.Trimesh() 
-    #     else:
-    #          clean_mesh = trimesh.util.concatenate(clean_mesh_scene.dump())
-    # else:
-    #     clean_mesh = clean_mesh_scene
 
 
     
 
-    # --- 修正 3: 导出最终文件 (使用 clean_mesh) ---
-    # 导出！现在导出的是经过 o_voxel 清洗过的干净模型
     if str(export_format).lower() == "obj":
         _export_obj_local_assets(mesh, mesh_path)
     else:
-        mesh.export(mesh_path, file_type=export_format) # model.obj
-    _export_obj_local_assets(mesh, high_mesh_path)    # high_mesh.obj
+        mesh.export(mesh_path, file_type=export_format)
+    _export_obj_local_assets(mesh, high_mesh_path)
 
     return video_path, mesh_path, high_mesh_path
 

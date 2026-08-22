@@ -12,11 +12,9 @@ STEPS_RAW=""
 BATCH_STOP_ON_FAIL=0
 DRY_RUN=0
 
-# Legacy single-gpu mode (applies when --gpus is not set)
-GPU_MODE="inherit" # inherit|set|none
+GPU_MODE="inherit"
 GPU_VALUE=""
 
-# Multi-gpu scheduler mode
 GPU_LIST_RAW=""
 MAX_PER_GPU=1
 

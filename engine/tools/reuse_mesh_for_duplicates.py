@@ -194,7 +194,6 @@ def _prepare_target_dir(source_dir: Path, target_dir: Path, overwrite: bool) -> 
         shutil.rmtree(target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy geometry assets only; masks/poses will be rewritten for each target.
     _copy_if_exists(source_dir / "model", target_dir / "model")
     _copy_if_exists(source_dir / "mid_files", target_dir / "mid_files")
     _copy_if_exists(source_dir / "anchor_file", target_dir / "anchor_file")

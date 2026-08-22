@@ -1,5 +1,4 @@
 seed: 0
-# config the hydra logger, only in hydra `$` can be decoded as cite
 data: ./assets/room
 vis_track: false
 hydra:
@@ -14,7 +13,6 @@ visdom:
   port: 6666
 relax_load: false
 res_all: 336
-# config the ckpt path
 ckpts: "Yuxihenry/SpatialTrackerCkpts"
 batch_size: 1
 input:
@@ -24,7 +22,7 @@ model_wind_size: 32
 model:
   backbone_cfg:      
     ckpt_dir: "checkpoints/model.pt"
-  chunk_size: 24        # downsample factor for patchified features
+  chunk_size: 24
   ckpt_fwd: true
   ft_cfg:
     mode: "fix"

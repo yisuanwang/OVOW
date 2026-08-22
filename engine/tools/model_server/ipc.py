@@ -19,8 +19,8 @@ def server_loop(queue_dir, handlers, on_start=None, poll=0.2):
     qd.mkdir(parents=True, exist_ok=True)
     (qd / "alive").write_text(str(os.getpid()))
     if on_start is not None:
-        on_start()                       # 在此一次性加载所有 ckpt
-    (qd / "ready").write_text("1")       # 信号:模型已就绪,可接请求
+        on_start()
+    (qd / "ready").write_text("1")
     print(f"[server] ready, queue={qd}", flush=True)
     while True:
         markers = sorted(qd.glob("req_*.ready"))
@@ -70,7 +70,7 @@ def submit(queue_dir, op, args=None, timeout=7200, poll=0.3):
     qd = Path(queue_dir)
     rid = uuid.uuid4().hex[:12]
     (qd / f"req_{rid}.json").write_text(json.dumps({"op": op, "args": args or {}}))
-    (qd / f"req_{rid}.ready").write_text("1")     # 标记最后写,保证 server 读到完整 json
+    (qd / f"req_{rid}.ready").write_text("1")
     done = qd / f"resp_{rid}.done"
     t0 = time.time()
     while not done.exists():
