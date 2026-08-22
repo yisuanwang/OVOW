@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.coverage
+.DS_Store
+
+outputs/
+output/
+eval_runs/
+*.log
+*.bak_before_*
+
+.venv/
+venv/
+.env
+.env.*
+
+# Benchmark data and user predictions live outside the code repository.
+data/

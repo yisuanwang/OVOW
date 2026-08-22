@@ -1,0 +1,11 @@
+{
+  "alignment": "bbox",
+  "ground_policy": "exclude",
+  "default_frame_mode": "first_only",
+  "clip_model_path": "openai/clip-vit-base-patch32",
+  "clip_batch_size": 32,
+  "resolution_x": 768,
+  "resolution_y": 432,
+  "render_samples": 32,
+  "render_engine": "BLENDER_EEVEE"
+}

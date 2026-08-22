@@ -1,0 +1,10 @@
+numpy>=1.24
+opencv-python>=4.8
+Pillow>=10.0
+torch>=2.1
+torchvision>=0.16
+transformers>=4.40
+safetensors>=0.4
+ftfy>=6.2
+regex>=2023.0.0
+scipy>=1.10

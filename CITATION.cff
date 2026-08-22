@@ -1,0 +1,54 @@
+cff-version: 1.2.0
+message: "If you use OVOW or OVOW-Bench, please cite the OVOW paper."
+title: "OVOW: One Video, One World"
+type: software
+authors:
+  - family-names: Chen
+    given-names: Junhao
+  - family-names: Zhang
+    given-names: Boran
+  - family-names: Chen
+    given-names: Mingjin
+  - family-names: Zhang
+    given-names: Henghaofan
+  - family-names: Zhang
+    given-names: Saining
+  - family-names: Zhu
+    given-names: Congcong
+  - family-names: Zhao
+    given-names: Hao
+  - family-names: Huang
+    given-names: Ruqi
+  - family-names: Li
+    given-names: Zhihao
+  - family-names: Wang
+    given-names: Yufei
+version: 0.1.0
+url: "https://OneVideoOneWorld.github.io"
+preferred-citation:
+  type: conference-paper
+  title: "One Video, One World: Turning Monocular Video into Physical 4D Scenes"
+  authors:
+    - family-names: Chen
+      given-names: Junhao
+    - family-names: Zhang
+      given-names: Boran
+    - family-names: Chen
+      given-names: Mingjin
+    - family-names: Zhang
+      given-names: Henghaofan
+    - family-names: Zhang
+      given-names: Saining
+    - family-names: Zhu
+      given-names: Congcong
+    - family-names: Zhao
+      given-names: Hao
+    - family-names: Huang
+      given-names: Ruqi
+    - family-names: Li
+      given-names: Zhihao
+    - family-names: Wang
+      given-names: Yufei
+  year: 2026
+  collection-title: "European Conference on Computer Vision (ECCV)"
+  url: "https://arxiv.org/abs/2606.31388"

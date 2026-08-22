@@ -103,6 +103,27 @@ bash scripts/run_batch.sh --in /path/inputs --gpus 0,1,2,3 --out ./outputs
 - `scene_anim_blender_physics_with_deform.glb` — 最终全场景动画 GLB
 - `fullscene_deform_*_h264.mp4` — 白模/贴图渲染对比视频
 
+## Benchmark
+
+`benchmark/` 是论文所用的评测工具包 **OVOW-Bench**。它对已重建好的场景打分,输出
+Scene-IoU(AABB 与 OBB)、经匈牙利匹配并带物体数惩罚的 Object-IoU、光度损失,以及
+N-CLIP 视觉指标。几何在协议指定的对齐之后比较,视觉指标走 GT 相机渲染。
+
+工具包只含评测代码与协议元数据——**不含** GT、结果或预测。数据(`OVOW_Bench_Data`)
+另在 Hugging Face 发布。它需要自己的 conda 环境,外加 Blender 和本地 CLIP 权重,
+因此与流水线的三个环境刻意分开:
+
+```bash
+conda env create -f benchmark/environment.yml && conda activate ovow-bench
+python benchmark/scripts/check_env.py
+
+# 单元测试不需要 Blender,也不需要 CLIP 权重
+cd benchmark && PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests
+```
+
+协议、提交目录规范与完整调用方式见 [benchmark/README.md](benchmark/README.md)
+与 [benchmark/docs/EVALUATION_PROTOCOL.md](benchmark/docs/EVALUATION_PROTOCOL.md)。
+
 ## 工作原理(一览)
 
 <div align="center">

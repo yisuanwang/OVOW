@@ -116,6 +116,31 @@ Outputs: videos under `<out>/ws/<name>_<timestamp>_<key>/`, single images under
 - `scene_anim_blender_physics_with_deform.glb` — final full-scene animated GLB
 - `fullscene_deform_*_h264.mp4` — white-model / textured rendered comparison videos
 
+## Benchmark
+
+`benchmark/` holds **OVOW-Bench**, the evaluation toolkit used in the paper. It
+scores already-reconstructed scenes and reports Scene-IoU (AABB and OBB),
+Object-IoU after Hungarian matching with an object-count penalty, a photometric
+loss, and an N-CLIP visual metric. Geometry is compared after the alignment the
+protocol specifies; visual metrics use GT-camera renders.
+
+The toolkit ships evaluator code and protocol metadata only — no ground truth,
+results, or predictions. The data (`OVOW_Bench_Data`) is published separately on
+Hugging Face. It needs its own conda environment plus Blender and a local CLIP
+checkpoint, so it is deliberately kept apart from the three pipeline envs:
+
+```bash
+conda env create -f benchmark/environment.yml && conda activate ovow-bench
+python benchmark/scripts/check_env.py
+
+# unit tests need neither Blender nor CLIP weights
+cd benchmark && PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests
+```
+
+Protocol, submission layout, and the full evaluator invocation are documented in
+[benchmark/README.md](benchmark/README.md) and
+[benchmark/docs/EVALUATION_PROTOCOL.md](benchmark/docs/EVALUATION_PROTOCOL.md).
+
 ## How it works
 
 <div align="center">
