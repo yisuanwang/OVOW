@@ -2,6 +2,8 @@
 
 # One Video, One World: Turning Monocular Video into Physical 4D Scenes
 
+> **The code is available at https://github.com/SparcAI-Inc/OVOW.**
+> 
 <p>
   <a href="https://arxiv.org/abs/2606.31388"><img src="https://img.shields.io/badge/arXiv-2606.31388-b31b1b.svg" alt="arXiv"></a>
   <a href="https://OneVideoOneWorld.github.io"><img src="https://img.shields.io/badge/Project-Page-1f6f64.svg" alt="Project Page"></a>
@@ -62,9 +64,8 @@ Explore browser-native, interactive 3D/4D reconstructions on the **[project page
 
 ## 🚀 Code
 
-> **The code is currently under internal company review and will be released here soon.**
+> **The code is available at https://github.com/SparcAI-Inc/OVOW.**
 
-Please ⭐ **star** and **watch** the repo to be notified as soon as it is available.
 
 ## 📌 Citation
 
