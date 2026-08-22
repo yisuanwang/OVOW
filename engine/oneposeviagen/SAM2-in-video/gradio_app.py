@@ -343,7 +343,7 @@ def sam2_in_video():
                 inputs=[video_input],
             )
 
-    app.launch(debug=True, share=True, max_threads=1)
+    app.launch(debug=True, share=os.environ.get("GRADIO_SHARE", "0") == "1", max_threads=1)
 
 if __name__ == "__main__":
     initialize_predictor("tiny")

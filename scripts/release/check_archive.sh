@@ -33,7 +33,12 @@ if [[ -n "$secrets" ]]; then
   exit 1
 fi
 
-private_path_re='(/dev_vepfs|/data/home|/root/\.conda|/data/miniconda3|junhao\.chen|boranzhang|hhfzhang|tos://)'
+private_path_re='(/dev_[A-Za-z0-9_]+/|/data[0-9]*/(home|miniconda3|anaconda3)/|/root/\.(conda|cache)/|/(home|Users)/[a-z][A-Za-z0-9._-]*/(project|projects|code|work|workspace)/|\b(tos|oss|cos|obs|bos|hdfs|afs)://)'
+extra_file="$(dirname "${BASH_SOURCE[0]}")/private_patterns.txt"
+if [[ -f "$extra_file" ]]; then
+  extra="$(grep -vE '^\s*(#|$)' "$extra_file" | paste -sd'|' -)"
+  [[ -n "$extra" ]] && private_path_re="${private_path_re%\'}|$extra'"
+fi
 private_paths="$(grep -RIlE --exclude=check_release.sh --exclude=check_archive.sh "$private_path_re" "$work" || true)"
 if [[ -n "$private_paths" ]]; then
   printf '%s\n' "$private_paths" | sed "s#^$work/##" >&2

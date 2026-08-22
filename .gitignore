@@ -51,3 +51,6 @@ __pycache__/
 
 # RecGen(遮挡分支 backend,独立上游 repo,TRI-NC 非商用)
 recgen/
+
+# 维护者本地的私密模式清单（含真实人名/挂载名），不公开
+/scripts/release/private_patterns.txt

@@ -1917,9 +1917,9 @@ if __name__ == "__main__":
     initialize_predictor("large")
     
     demo.launch(
-        server_name="0.0.0.0",
-        server_port=3343,
-        share=True,
+        server_name=os.environ.get("OVOW_APP_HOST", "127.0.0.1"),
+        server_port=int(os.environ.get("OVOW_APP_PORT", "3343")),
+        share=os.environ.get("OVOW_APP_SHARE", "0") == "1",
         debug=True,
         show_error=True,
         show_api=False,
