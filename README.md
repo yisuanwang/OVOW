@@ -4,6 +4,7 @@
 
 ### Turning Monocular Video into Physical 4D Scenes
 
+<a href="https://arxiv.org/abs/2606.31388"><img src="https://img.shields.io/badge/ECCV-2026-1a73e8" alt="ECCV 2026"></a>
 <a href="https://arxiv.org/abs/2606.31388"><img src="https://img.shields.io/badge/arXiv-2606.31388-b31b1b?logo=arxiv&logoColor=white" alt="arXiv"></a>
 <a href="https://OneVideoOneWorld.github.io/"><img src="https://img.shields.io/badge/Project_Page-OVOW-green" alt="Project Page"></a>
 <a href="https://arxiv.org/pdf/2606.31388"><img src="https://img.shields.io/badge/Paper-PDF-blue" alt="Paper PDF"></a>
@@ -135,7 +136,11 @@ Outputs: videos under `<out>/ws/<name>_<timestamp>_<key>/`, single images under
 The entry scripts accept an explicit list of step numbers as trailing arguments
 (`bash scripts/run_video.sh --name eagle --video x.mp4 1 2 3 4 5 6 7 8 10 13 14 17 18`).
 With no steps given, `run_video.sh` runs the full chain and `run_image.sh` runs the
-image-only subset. Steps 15/16/19 are optional and off by default.
+image-only subset. Steps 15/16/19 are optional and off by default, as are the
+non-default `--recon-backbone` choices and the occlusion branch. Those paths need
+components this repository does not ship and you fetch yourself, several under terms
+stricter than OVOW's own — see the optional-components table in
+[THIRD_PARTY.md](THIRD_PARTY.md) before enabling one.
 
 | step | What it does | env / service |
 |---|---|---|
@@ -244,13 +249,13 @@ git checkout -- engine/ third_party/ masking/ && bash configure.sh
 If you find OVOW useful for your research, please cite:
 
 ```bibtex
-@article{chen2026ovow,
-  title   = {One Video, One World: Turning Monocular Video into Physical 4D Scenes},
-  author  = {Chen, Junhao and Zhang, Boran and Chen, Mingjin and Zhang, Henghaofan and
-             Zhang, Saining and Zhu, Congcong and Zhao, Hao and Huang, Ruqi and
-             Li, Zhihao and Wang, Yufei},
-  journal = {arXiv preprint arXiv:2606.31388},
-  year    = {2026}
+@inproceedings{chen2026ovow,
+  title     = {One Video, One World: Turning Monocular Video into Physical 4D Scenes},
+  author    = {Chen, Junhao and Zhang, Boran and Chen, Mingjin and Zhang, Henghaofan and
+               Zhang, Saining and Zhu, Congcong and Zhao, Hao and Huang, Ruqi and
+               Li, Zhihao and Wang, Yufei},
+  booktitle = {European Conference on Computer Vision (ECCV)},
+  year      = {2026}
 }
 ```
 
